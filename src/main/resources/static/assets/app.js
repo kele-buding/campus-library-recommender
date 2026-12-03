@@ -55,6 +55,18 @@
       .replace(/"/g, '&quot;');
   }
 
+  /* 后端列表响应可能是裸数组，也可能包在 items / content / data / list 里
+   * （Spring Data 分页返回 content，自定义接口常用 items），这里统一取出来。 */
+  function pickList(res) {
+    if (Array.isArray(res)) { return res; }
+    if (!res || typeof res !== 'object') { return []; }
+    var keys = ['items', 'content', 'data', 'list', 'records'];
+    for (var i = 0; i < keys.length; i++) {
+      if (Array.isArray(res[keys[i]])) { return res[keys[i]]; }
+    }
+    return [];
+  }
+
   var toastTimer = null;
   function toast(msg, type) {
     var box = document.getElementById('toast');
@@ -141,7 +153,7 @@
       q.set('size', '50');
       return api('/api/books?' + q.toString()).then(function (res) {
         state.ready = true;
-        state.items = Array.isArray(res) ? res : ((res && res.items) || []);
+        state.items = pickList(res);
         render();
       }, function (err) {
         state.ready = false;
@@ -155,9 +167,17 @@
       var warn = document.getElementById('warn');
       if (!state.ready) {
         warn.style.display = 'block';
-        warn.innerHTML = '馆藏接口尚未就绪（<code>/api/books</code> 属角色 C 的 C-W1-1，当前后端未实现）。' +
-          '页面已按接口约定写好，接口上线后无需改动。';
+        warn.innerHTML = '馆藏接口尚未就绪（<code>GET /api/books</code>，属角色 C 的 C-W1-1，当前后端未实现）。' +
+          '页面已按接口约定写好，接口上线后无需改动。' +
+          '<button class="sm" id="retry-books" style="margin-left:10px">重试</button>';
         host.innerHTML = '<div class="empty">暂无数据</div>';
+        var rb = document.getElementById('retry-books');
+        if (rb) {
+          rb.addEventListener('click', function () {
+            host.innerHTML = '<div class="empty">加载中…</div>';
+            load();
+          });
+        }
         return;
       }
       warn.style.display = 'none';
@@ -252,7 +272,7 @@
 
     function loadTitleMap() {
       return api('/api/books?page=1&size=50').then(function (res) {
-        var items = Array.isArray(res) ? res : ((res && res.items) || []);
+        var items = pickList(res);
         items.forEach(function (b) { titles[b.book_id] = b.title; });
       }, function () { /* 馆藏接口未就绪时退回显示编号 */ });
     }
@@ -367,7 +387,15 @@
       var saved = lock(btn, '登记中…');
       api('/api/books', {
         method: 'POST',
-        body: { title: title, category: category, availableCount: count, requestId: requestId }
+        /* 登记接口的册数字段命名尚未最终确定（文档写"初始可借数量"），
+         * 两个常见写法都带上，后端用哪个都能收到；多出的字段会被 Jackson 忽略。 */
+        body: {
+          title: title,
+          category: category,
+          availableCount: count,
+          totalCount: count,
+          requestId: requestId
+        }
       }).then(function (r) {
         document.getElementById('result').style.display = 'block';
         document.getElementById('result').innerHTML =
