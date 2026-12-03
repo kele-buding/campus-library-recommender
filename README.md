@@ -58,3 +58,28 @@ mvn spring-boot:run -Dspring-boot.run.arguments="--seed-reset"
 ```bash
 mvn test
 ```
+
+## 5. 已实现 REST 接口（第 1—2 周）
+
+| 方法 | 路径 | 允许角色 | 说明 |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/auth/login` | 公开 | 四角色登录 |
+| `GET` | `/api/books` | 学生、图书馆管理员 | 馆藏检索：`keyword`/`category`/`page`/`size`（默认 20、上限 50） |
+| `POST` | `/api/books` | 图书馆管理员 | 新书登记，初始可借量等于馆藏总数、`version=1` |
+| `GET` | `/api/analysis/ranking` | 图书馆管理员 | 借阅榜 Top 10（次数降序、`book_id` 升序） |
+| `GET` | `/api/analysis/major-recommendation` | 学生 | 按本人专业推荐，排除本人在借 |
+| `POST` | `/api/circulation/checkout` | 学生、图书馆管理员 | 借出（幂等 `requestId`） |
+| `POST` | `/api/circulation/checkin` | 学生、图书馆管理员 | 归还 |
+| `POST` | `/api/circulation/reservations` | 学生 | 预约/取消 |
+| `GET` | `/api/circulation/loans` | 学生、图书馆管理员 | 借阅记录 |
+| `GET` | `/api/circulation/reservations` | 学生、图书馆管理员 | 预约记录 |
+| `GET/POST/PUT` | `/api/admin/accounts`、`/api/admin/majors` | 系统管理员 | 账号与专业维护 |
+| `GET` | `/health` | 公开 | 依赖与初始化状态诊断 |
+
+接口详设与角色 C 验收记录见 `docs/角色C-第1-2周完成说明.md`。
+
+### 封面访问扩展点
+
+馆藏接口返回 `cover_url`、`cover_placeholder`、`cover_status`。当前尚未接入华为云 OBS，
+统一返回占位标识；角色 B 完成 `DU-09` 后实现 `com.campus.library.service.AssetUrlSigner`
+并注册为 Spring Bean 即可自动生效，无需改动馆藏代码。

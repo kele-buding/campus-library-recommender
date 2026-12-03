@@ -167,8 +167,8 @@
       var warn = document.getElementById('warn');
       if (!state.ready) {
         warn.style.display = 'block';
-        warn.innerHTML = '馆藏接口尚未就绪（<code>GET /api/books</code>，属角色 C 的 C-W1-1，当前后端未实现）。' +
-          '页面已按接口约定写好，接口上线后无需改动。' +
+        warn.innerHTML = '馆藏接口加载失败（<code>GET /api/books</code>），请确认已登录且后端服务正常。' +
+          '页面已按接口约定写好，可直接重试。' +
           '<button class="sm" id="retry-books" style="margin-left:10px">重试</button>';
         host.innerHTML = '<div class="empty">暂无数据</div>';
         var rb = document.getElementById('retry-books');
