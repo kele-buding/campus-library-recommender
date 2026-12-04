@@ -13,6 +13,7 @@
     { href: 'my-loans.html',  text: '我的借阅与预约', roles: ['student'] },
     { href: 'recommend.html', text: '专业推荐',       roles: ['student'] },
     { href: 'book-new.html',  text: '新书登记',       roles: ['librarian'] },
+    { href: 'proxy-loans.html', text: '代办借还',      roles: ['librarian'] },
     { href: 'ranking.html',   text: '借阅榜',         roles: ['librarian'] },
     { href: 'demo.html',      text: '演示控制台',     roles: ['librarian'] },
     { href: 'purchase.html',  text: '采购建议',       roles: ['buyer'] },
@@ -278,6 +279,101 @@
     });
 
     loadReservations().then(load);
+  };
+
+  /* 代办借还：图书馆管理员 */
+  PAGES['proxy-loans'] = function () {
+    var student = document.getElementById('proxy-student');
+    var book = document.getElementById('proxy-book');
+    var borrow = document.getElementById('proxy-borrow');
+    var heading = document.getElementById('proxy-title');
+    var records = document.getElementById('proxy-records');
+    var loadVersion = 0;
+    var submitting = false;
+
+    function status(message) {
+      records.innerHTML = '<div class="empty">' + esc(message) + '</div>';
+    }
+
+    function canBorrow() {
+      return student.selectedOptions[0]?.dataset.borrowAllowed === 'true';
+    }
+
+    function loadRecords() {
+      var version = ++loadVersion;
+      var studentId = student.value;
+      borrow.disabled = submitting || !canBorrow();
+      heading.textContent = studentId ? '借阅记录 · ' + student.selectedOptions[0].text : '借阅记录';
+      if (!studentId) {
+        status('请选择学生。');
+        return Promise.resolve();
+      }
+
+      status('加载中…');
+      return api('/api/circulation/loans?studentId=' + encodeURIComponent(studentId)).then(function (loans) {
+        if (version !== loadVersion) { return; }
+        if (!loans.length) {
+          status('该学生暂无借阅记录。');
+          return;
+        }
+        records.innerHTML = '<table><thead><tr><th>书目编号</th><th>借出日</th>' +
+          '<th>应还日</th><th>当前状态</th><th>操作</th></tr></thead><tbody>' +
+          loans.map(function (loan) {
+            var returned = loan.returned_on;
+            return '<tr><td>' + esc(loan.book_id) + '</td><td>' + esc(loan.borrowed_on) + '</td><td>' +
+              esc(loan.due_on) + '</td><td>' + (returned ? '已归还（' + esc(returned) + '）' : '在借') +
+              '</td><td>' + (returned ? '—' : '<button type="button" class="sm" data-loan-id="' +
+              esc(loan.loan_id) + '">代办归还</button>') + '</td></tr>';
+          }).join('') + '</tbody></table>';
+      }).catch(function (err) {
+        if (version === loadVersion) { status('借阅记录加载失败：' + err.message); }
+      });
+    }
+
+    function submit(button, path, payload, action) {
+      if (submitting || !student.value) { return; }
+      submitting = true;
+      student.disabled = true;
+      borrow.disabled = true;
+      var saved = lock(button, '提交中…');
+      payload.requestId = newRequestId();
+      api('/api/circulation/' + path, { method: 'POST', body: payload }).then(function (result) {
+        toast(action + '成功，当前可借 ' + result.available_count + ' 册。', 'ok');
+        return loadRecords();
+      }).catch(function (err) {
+        toast(action + '失败：' + err.message, 'err');
+      }).finally(function () {
+        unlock(button, saved);
+        submitting = false;
+        student.disabled = false;
+        borrow.disabled = !canBorrow();
+      });
+    }
+
+    student.addEventListener('change', loadRecords);
+    document.getElementById('proxy-checkout').addEventListener('submit', function (event) {
+      event.preventDefault();
+      if (!canBorrow() || !book.reportValidity()) { return; }
+      submit(borrow, 'checkout', { bookId: book.value, studentId: student.value }, '代办借出');
+    });
+    records.addEventListener('click', function (event) {
+      var button = event.target.closest('button[data-loan-id]');
+      if (button) { submit(button, 'checkin', { loanId: button.dataset.loanId }, '代办归还'); }
+    });
+
+    api('/api/circulation/students').then(function (students) {
+      student.options[0].text = students.length ? '请选择学生' : '暂无可代办的学生';
+      students.forEach(function (item) {
+        var label = item.display_code || '编号 #' + item.student_id;
+        var option = new Option(label + (item.borrow_allowed ? '' : '（仅可归还）'), item.student_id);
+        option.dataset.borrowAllowed = String(item.borrow_allowed);
+        student.add(option);
+      });
+      student.disabled = !students.length;
+    }).catch(function (err) {
+      student.options[0].text = '学生加载失败';
+      status('学生加载失败：' + err.message);
+    });
   };
 
   /* 我的借阅与预约：学生本人 */
@@ -732,6 +828,7 @@
   /* ---------------- 启动 ---------------- */
   function boot() {
     var page = document.body.dataset.page;
+    if (page === 'login') { return; }
     var allowed = (document.body.dataset.roles || '').split(',').filter(Boolean);
 
     api('/api/auth/me').then(function (ctx) {

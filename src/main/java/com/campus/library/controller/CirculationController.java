@@ -29,9 +29,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class CirculationController {
 
     private final CirculationService circulationService;
+    private final AuthService authService;
 
-    public CirculationController(CirculationService circulationService) {
+    public CirculationController(CirculationService circulationService, AuthService authService) {
         this.circulationService = circulationService;
+        this.authService = authService;
     }
 
     @PostMapping("/checkout")
@@ -59,6 +61,12 @@ public class CirculationController {
             HttpServletRequest request
     ) {
         return circulationService.setReservation(AuthInterceptor.currentContext(request), req);
+    }
+
+    @GetMapping("/students")
+    @RequireAction(AuthService.Action.VIEW_PROXY_STUDENTS)
+    public List<AuthService.ProxyStudent> listProxyStudents(HttpServletRequest request) {
+        return authService.listProxyStudents(AuthInterceptor.currentContext(request));
     }
 
     @GetMapping("/loans")

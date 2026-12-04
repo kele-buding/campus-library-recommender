@@ -98,6 +98,7 @@ mvn '-Dtest=SeedDatasetServiceTest#init01_seedIsIdempotentAndMatchesChapter13' \
 | `POST` | `/api/circulation/checkout` | 学生、图书馆管理员 | 借出（幂等 `requestId`） |
 | `POST` | `/api/circulation/checkin` | 学生、图书馆管理员 | 归还 |
 | `POST` | `/api/circulation/reservations` | 学生 | 预约/取消 |
+| `GET` | `/api/circulation/students` | 图书馆管理员 | 返回代办对象的编号、试验代号及 `borrow_allowed`。停用或转角色后仍有未归还记录的账号仅可归还 |
 | `GET` | `/api/circulation/loans` | 学生、图书馆管理员 | 借阅记录 |
 | `GET` | `/api/circulation/reservations` | 学生、图书馆管理员 | 预约记录 |
 | `GET/POST/PUT` | `/api/admin/accounts`、`/api/admin/majors` | 系统管理员 | 账号与专业维护 |
@@ -112,6 +113,12 @@ mvn '-Dtest=SeedDatasetServiceTest#init01_seedIsIdempotentAndMatchesChapter13' \
 图书馆管理员登录后可通过 `GET /api/admin/clock` 查询当前业务日期 `today` 和 `clock_version`，通过 `PUT /api/admin/clock` 设置模拟日期。请求体传 `{"sim_date":"2026-11-21"}` 设置日期，传 `{"sim_date":null}` 恢复 `Asia/Shanghai` 的真实日期。每次写入成功后版本递增 1，响应返回生效的日期和版本。
 
 设置 `ENABLE_EXPERIMENTAL_CLOCK=false` 并重启后，管理接口返回 `403`，借还使用真实日期。
+
+图书馆管理员可从「代办借还」进入，选定学生后借出指定书目，或在借阅记录中归还。业务日期早于借出日时，系统拒绝归还并保留在借状态和库存。
+
+### 流通后的采购建议刷新（A-W2-1）
+
+借出、归还、预约和取消成功提交后，后台按书目 ID 和已提交版本调用 `PurchaseSuggestionRefresher`。角色 B 的 DU-06 服务注册为该接口的 Spring Bean 后即可接收刷新请求。云调用超时应抛出 `TimeoutException`，后台将 `timeout` 记录到 `purchase_refresh` 审计，流通结果仍然有效。
 
 ### 封面访问扩展点
 
