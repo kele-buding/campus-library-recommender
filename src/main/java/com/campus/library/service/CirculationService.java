@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -51,6 +52,7 @@ public class CirculationService {
     private final IdempotencyService idempotencyService;
     private final AuthService authService;
     private final TransactionTemplate transactionTemplate;
+    private final ApplicationEventPublisher eventPublisher;
 
     public CirculationService(
             BookMapper bookMapper,
@@ -60,7 +62,8 @@ public class CirculationService {
             ClockService clockService,
             IdempotencyService idempotencyService,
             AuthService authService,
-            TransactionTemplate transactionTemplate
+            TransactionTemplate transactionTemplate,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.bookMapper = bookMapper;
         this.loanMapper = loanMapper;
@@ -70,6 +73,7 @@ public class CirculationService {
         this.idempotencyService = idempotencyService;
         this.authService = authService;
         this.transactionTemplate = transactionTemplate;
+        this.eventPublisher = eventPublisher;
     }
 
     /**
@@ -149,6 +153,7 @@ public class CirculationService {
 
                     idempotencyService.saveReceipt(actor.actorId(), "checkout", req.requestId(), payloadHash, result);
                     authService.recordAudit(actor.actorId(), "checkout", "loan:" + loan.getLoanId(), "success");
+                    publishCirculationChange(actor, refreshed);
                     return result;
                 },
                 "ALREADY_BORROWED",
@@ -237,6 +242,7 @@ public class CirculationService {
 
                     idempotencyService.saveReceipt(actor.actorId(), "checkin", req.requestId(), payloadHash, result);
                     authService.recordAudit(actor.actorId(), "checkin", "loan:" + loan.getLoanId(), "success");
+                    publishCirculationChange(actor, refreshed);
                     return result;
                 },
                 "LOAN_ALREADY_RETURNED",
@@ -328,6 +334,7 @@ public class CirculationService {
                             "reservation:" + reservationId,
                             "success"
                     );
+                    publishCirculationChange(actor, refreshed);
                     return result;
                 },
                 "ALREADY_RESERVED",
@@ -382,6 +389,10 @@ public class CirculationService {
                     return item;
                 })
                 .toList();
+    }
+
+    private void publishCirculationChange(AuthService.AuthContext actor, Book book) {
+        eventPublisher.publishEvent(new BookCirculationChanged(actor.actorId(), book.getBookId(), book.getVersion()));
     }
 
     private Map<String, Object> executeIdempotentTransaction(
