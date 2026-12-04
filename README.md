@@ -84,7 +84,7 @@ mvn '-Dtest=SeedDatasetServiceTest#init01_seedIsIdempotentAndMatchesChapter13' \
 
 通过时，Flyway 日志显示 PostgreSQL 16，Maven 汇总显示 1 项测试通过。该用例验证重复装载不会产生重复数据或库存漂移，包含 15 种书、2 个专业，以及 115 号书可借 1 本、有效预约 3 人。每名组员记录提交号、数据库版本和测试结果。
 
-## 5. 已实现 REST 接口（第 1—2 周）
+## 5. 已实现 REST 接口（第 1—3 周）
 
 | 方法 | 路径 | 允许角色 | 说明 |
 | :--- | :--- | :--- | :--- |
@@ -93,6 +93,8 @@ mvn '-Dtest=SeedDatasetServiceTest#init01_seedIsIdempotentAndMatchesChapter13' \
 | `POST` | `/api/books` | 图书馆管理员 | 新书登记，初始可借量等于馆藏总数、`version=1` |
 | `GET` | `/api/analysis/ranking` | 图书馆管理员 | 借阅榜 Top 10（次数降序、`book_id` 升序） |
 | `GET` | `/api/analysis/major-recommendation` | 学生 | 按本人专业推荐，排除本人在借 |
+| `GET` | `/api/recommendations/similar` | 学生 | 相似借阅推荐，返回 `snapshot_id`、`expires_at` 与证据 |
+| `GET` | `/api/recommendations/similar/{snapshotId}/export` | 学生 | 按同次快照导出 UTF-8 CSV（本人、10 分钟有效） |
 | `POST` | `/api/circulation/checkout` | 学生、图书馆管理员 | 借出（幂等 `requestId`） |
 | `POST` | `/api/circulation/checkin` | 学生、图书馆管理员 | 归还 |
 | `POST` | `/api/circulation/reservations` | 学生 | 预约/取消 |
@@ -102,7 +104,8 @@ mvn '-Dtest=SeedDatasetServiceTest#init01_seedIsIdempotentAndMatchesChapter13' \
 | `GET/PUT` | `/api/admin/clock` | 图书馆管理员，须开启实验时钟 | 读取、设置或恢复业务日期 |
 | `GET` | `/health` | 公开 | 依赖与初始化状态诊断 |
 
-接口详设与角色 C 验收记录见 `docs/角色C-第1-2周完成说明.md`。
+接口详设与角色 C 验收记录见 `docs/角色C-第1-2周完成说明.md` 与
+`docs/角色C-第3周完成说明.md`。
 
 ### 实验时钟（B-W1-2 / DU-07）
 
