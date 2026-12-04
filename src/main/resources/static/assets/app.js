@@ -197,16 +197,26 @@
             ? '<button class="sm act-reserve" data-id="' + b.book_id + '" data-active="false">取消预约</button>'
             : '<button class="sm act-reserve" data-id="' + b.book_id + '" data-active="true">预约</button>';
         }
+        var total = (b.total_count === undefined || b.total_count === null) ? '—' : b.total_count;
+        /* 角色 C 返回 cover_url（临时签名链接）与 cover_placeholder；
+         * 签名过期时浏览器取图会失败，这里回落到占位样式。 */
+        var cover = b.cover_url
+          ? '<img class="cover-sm" src="' + esc(b.cover_url) + '" alt="" ' +
+            'onerror="this.classList.add(\'cover-none\');this.removeAttribute(\'src\');">'
+          : '<span class="cover-sm cover-none">无封面</span>';
         return '<tr>' +
           '<td>' + esc(b.book_id) + '</td>' +
+          '<td>' + cover + '</td>' +
           '<td>' + esc(b.title) + '</td>' +
           '<td>' + esc(b.category) + '</td>' +
           '<td class="num"><span class="badge' + (canBorrow ? '' : ' zero') + '">' + esc(avail) + '</span></td>' +
+          '<td class="num">' + esc(total) + '</td>' +
           '<td>' + actions + '</td>' +
           '</tr>';
       }).join('');
       host.innerHTML = '<table><thead><tr>' +
-        '<th class="num">book_id</th><th>书名</th><th>分类</th><th class="num">可借</th><th>操作</th>' +
+        '<th class="num">book_id</th><th>封面</th><th>书名</th><th>分类</th>' +
+        '<th class="num">可借</th><th class="num">馆藏</th><th>操作</th>' +
         '</tr></thead><tbody>' + rows + '</tbody></table>';
 
       host.querySelectorAll('.act-borrow').forEach(function (btn) {
@@ -387,12 +397,11 @@
       var saved = lock(btn, '登记中…');
       api('/api/books', {
         method: 'POST',
-        /* 登记接口的册数字段命名尚未最终确定（文档写"初始可借数量"），
-         * 两个常见写法都带上，后端用哪个都能收到；多出的字段会被 Jackson 忽略。 */
+        /* 角色 C 的 BookRegisterRequest 只接收 totalCount：初始可借数量由服务端置为
+         * total_count，接口不提供手改可借量的字段（详设 4.2 / 4.7）。 */
         body: {
           title: title,
           category: category,
-          availableCount: count,
           totalCount: count,
           requestId: requestId
         }
