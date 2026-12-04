@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>演示控制台 · 校园图书借阅系统</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body data-page="demo" data-roles="librarian">
+<header class="topbar">
+  <div class="brand">校园图书借阅系统</div>
+  <nav id="nav"></nav>
+  <div id="who"></div>
+</header>
+<main>
+  <h1>演示控制台</h1>
+  <p class="sub">把业务日期往前调，学生端的到期提醒会立刻变色。仅图书馆管理员可操作。</p>
+
+  <div class="card">
+    <h2>模拟业务日期</h2>
+    <div id="clock-now" style="margin-bottom:14px">读取中…</div>
+    <div class="row">
+      <div class="field">
+        <label for="sim-date">目标日期</label>
+        <input id="sim-date" type="date">
+      </div>
+      <button class="primary" id="set-clock">设置模拟日期</button>
+      <button id="reset-clock">恢复真实日期</button>
+    </div>
+    <p class="sub" style="margin:14px 0 0">
+      举例：a1 的借阅 L2 应还日 <code>2026-11-23</code>。把日期设到 <code>2026-11-24</code>，该记录变成红色「已逾期 1 天」；
+      设回 <code>2026-11-20</code>，则是黄色「还剩 3 天」。
+    </p>
+  </div>
+
+  <div class="card">
+    <h2>手动触发到期提醒</h2>
+    <div class="note">
+      后端尚未提供该操作的 HTTP 接口（DU-08 的提醒函数只落了实体与表结构，没有 Controller），
+      本区暂时不提供触发按钮，等接口上线后再补。
+    </div>
+  </div>
+</main>
+<div id="toast"></div>
+<script src="assets/app.js"></script>
+</body>
+</html>

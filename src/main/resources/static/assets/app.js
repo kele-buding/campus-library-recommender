@@ -14,6 +14,7 @@
     { href: 'recommend.html', text: '专业推荐',       roles: ['student'] },
     { href: 'book-new.html',  text: '新书登记',       roles: ['librarian'] },
     { href: 'ranking.html',   text: '借阅榜',         roles: ['librarian'] },
+    { href: 'demo.html',      text: '演示控制台',     roles: ['librarian'] },
     { href: 'purchase.html',  text: '采购建议',       roles: ['buyer'] },
     { href: 'accounts.html',  text: '账号管理',       roles: ['sysadmin'] }
   ];
@@ -540,6 +541,61 @@
       var banner = document.getElementById('status');
       if (banner) { banner.innerHTML = '云端建议状态：<span class="badge off">暂不可用</span>'; }
     });
+  };
+
+  /* 演示控制台：图书馆管理员（D-W2-1，模拟日期部分）
+   * 接口：GET /api/admin/clock 读当前业务日期；PUT /api/admin/clock 写，
+   *       body { sim_date: "YYYY-MM-DD" }，传 null 表示恢复真实日期。 */
+  PAGES.demo = function () {
+    function show(snap) {
+      var host = document.getElementById('clock-now');
+      if (!host) { return; }
+      var today = snap && snap.today ? snap.today : null;
+      var ver = (snap && snap.clock_version !== undefined) ? snap.clock_version : null;
+      host.innerHTML = '当前业务日期：<strong>' + esc(today || '（真实日期）') + '</strong>' +
+        (ver === null ? '' : '　<span class="badge">clock_version ' + esc(ver) + '</span>');
+      var inp = document.getElementById('sim-date');
+      if (inp && today) { inp.value = today; }
+    }
+
+    function load() {
+      return api('/api/admin/clock').then(show, function (e) {
+        var host = document.getElementById('clock-now');
+        if (host) { host.innerHTML = '读取失败：' + esc(e.message); }
+      });
+    }
+
+    function putDate(value, btn, okText) {
+      var saved = lock(btn, '提交中…');
+      return api('/api/admin/clock', {
+        method: 'PUT',
+        body: { sim_date: value }
+      }).then(function (snap) {
+        unlock(btn, saved);
+        show(snap);
+        toast(okText + '：' + (snap.today || '真实日期'), 'ok');
+      }).catch(function (e) {
+        unlock(btn, saved);
+        toast('设置失败：' + e.message, 'err');
+      });
+    }
+
+    var setBtn = document.getElementById('set-clock');
+    var resetBtn = document.getElementById('reset-clock');
+    if (setBtn) {
+      setBtn.addEventListener('click', function () {
+        var v = document.getElementById('sim-date').value;
+        if (!v) { toast('请先选择目标日期', 'err'); return; }
+        putDate(v, setBtn, '模拟日期已设为');
+      });
+    }
+    if (resetBtn) {
+      resetBtn.addEventListener('click', function () {
+        putDate(null, resetBtn, '已恢复真实日期');
+      });
+    }
+
+    load();
   };
 
   /* 新书登记：图书馆管理员 */
