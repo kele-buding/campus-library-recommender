@@ -2,6 +2,7 @@ package com.campus.library.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.campus.library.dto.BookBorrowStat;
+import com.campus.library.dto.BorrowPair;
 import com.campus.library.entity.Loan;
 import java.time.LocalDate;
 import java.util.List;
@@ -50,6 +51,13 @@ public interface LoanMapper extends BaseMapper<Loan> {
             @Param("majorId") Long majorId,
             @Param("studentId") Long studentId
     );
+
+    /**
+     * DU-08 相似推荐：一次性取出去重后的全部「学生—书目」借阅关系，
+     * 历史包含已归还与在借记录；同一学生重复借同一本只返回一行。
+     */
+    @Select("SELECT DISTINCT student_id, book_id FROM loan")
+    List<BorrowPair> selectDistinctBorrowPairs();
 
     /**
      * 按 loan_id 加排他行锁并强制刷新一级缓存，确保读取到并发事务已提交的最新归还状态。

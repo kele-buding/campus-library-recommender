@@ -59,7 +59,7 @@ mvn spring-boot:run -Dspring-boot.run.arguments="--seed-reset"
 mvn test
 ```
 
-## 5. 已实现 REST 接口（第 1—2 周）
+## 5. 已实现 REST 接口（第 1—3 周）
 
 | 方法 | 路径 | 允许角色 | 说明 |
 | :--- | :--- | :--- | :--- |
@@ -68,6 +68,8 @@ mvn test
 | `POST` | `/api/books` | 图书馆管理员 | 新书登记，初始可借量等于馆藏总数、`version=1` |
 | `GET` | `/api/analysis/ranking` | 图书馆管理员 | 借阅榜 Top 10（次数降序、`book_id` 升序） |
 | `GET` | `/api/analysis/major-recommendation` | 学生 | 按本人专业推荐，排除本人在借 |
+| `GET` | `/api/recommendations/similar` | 学生 | 相似借阅推荐，返回 `snapshot_id`、`expires_at` 与证据 |
+| `GET` | `/api/recommendations/similar/{snapshotId}/export` | 学生 | 按同次快照导出 UTF-8 CSV（本人、10 分钟有效） |
 | `POST` | `/api/circulation/checkout` | 学生、图书馆管理员 | 借出（幂等 `requestId`） |
 | `POST` | `/api/circulation/checkin` | 学生、图书馆管理员 | 归还 |
 | `POST` | `/api/circulation/reservations` | 学生 | 预约/取消 |
@@ -76,7 +78,8 @@ mvn test
 | `GET/POST/PUT` | `/api/admin/accounts`、`/api/admin/majors` | 系统管理员 | 账号与专业维护 |
 | `GET` | `/health` | 公开 | 依赖与初始化状态诊断 |
 
-接口详设与角色 C 验收记录见 `docs/角色C-第1-2周完成说明.md`。
+接口详设与角色 C 验收记录见 `docs/角色C-第1-2周完成说明.md` 与
+`docs/角色C-第3周完成说明.md`。
 
 ### 封面访问扩展点
 
