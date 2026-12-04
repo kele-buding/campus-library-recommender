@@ -59,6 +59,31 @@ mvn spring-boot:run -Dspring-boot.run.arguments="--seed-reset"
 mvn test
 ```
 
+### PostgreSQL 16 初始化验收（B-W1-1 / INIT-01）
+
+每名组员在项目根目录启动 PostgreSQL。首次验收时创建专用数据库 `campus_library_init01`，后续复跑可复用。初始化测试会重置目标库的数据。
+
+```bash
+docker compose up -d --wait postgres
+docker compose exec -T postgres postgres --version
+docker compose exec -T postgres sh -ec 'createdb -U "$POSTGRES_USER" campus_library_init01'
+```
+
+如果修改了 Compose 的数据库端口、用户或密码，在执行 Maven 前将对应的 `DB_PORT`、`DB_USER`、`DB_PASSWORD` 导出到当前终端。
+
+```bash
+SEED_DEFAULT_PASSWORD='CampusLib#2026' \
+SPRING_DATASOURCE_PASSWORD="${DB_PASSWORD:-campus_library_dev}" \
+mvn '-Dtest=SeedDatasetServiceTest#init01_seedIsIdempotentAndMatchesChapter13' \
+  -Dspring.datasource.url="jdbc:postgresql://127.0.0.1:${DB_PORT:-5432}/campus_library_init01" \
+  -Dspring.datasource.username="${DB_USER:-campus_library}" \
+  -Dspring.datasource.driver-class-name=org.postgresql.Driver \
+  -Dspring.flyway.locations=classpath:db/migration/postgres \
+  test
+```
+
+通过时，Flyway 日志显示 PostgreSQL 16，Maven 汇总显示 1 项测试通过。该用例验证重复装载不会产生重复数据或库存漂移，包含 15 种书、2 个专业，以及 115 号书可借 1 本、有效预约 3 人。每名组员记录提交号、数据库版本和测试结果。
+
 ## 5. 已实现 REST 接口（第 1—3 周）
 
 | 方法 | 路径 | 允许角色 | 说明 |
@@ -76,10 +101,17 @@ mvn test
 | `GET` | `/api/circulation/loans` | 学生、图书馆管理员 | 借阅记录 |
 | `GET` | `/api/circulation/reservations` | 学生、图书馆管理员 | 预约记录 |
 | `GET/POST/PUT` | `/api/admin/accounts`、`/api/admin/majors` | 系统管理员 | 账号与专业维护 |
+| `GET/PUT` | `/api/admin/clock` | 图书馆管理员，须开启实验时钟 | 读取、设置或恢复业务日期 |
 | `GET` | `/health` | 公开 | 依赖与初始化状态诊断 |
 
 接口详设与角色 C 验收记录见 `docs/角色C-第1-2周完成说明.md` 与
 `docs/角色C-第3周完成说明.md`。
+
+### 实验时钟（B-W1-2 / DU-07）
+
+图书馆管理员登录后可通过 `GET /api/admin/clock` 查询当前业务日期 `today` 和 `clock_version`，通过 `PUT /api/admin/clock` 设置模拟日期。请求体传 `{"sim_date":"2026-11-21"}` 设置日期，传 `{"sim_date":null}` 恢复 `Asia/Shanghai` 的真实日期。每次写入成功后版本递增 1，响应返回生效的日期和版本。
+
+设置 `ENABLE_EXPERIMENTAL_CLOCK=false` 并重启后，管理接口返回 `403`，借还使用真实日期。
 
 ### 封面访问扩展点
 

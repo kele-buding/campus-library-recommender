@@ -1,24 +1,20 @@
 package com.campus.library.service;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.campus.library.config.AppProperties;
 import com.campus.library.dto.CheckinRequest;
 import com.campus.library.dto.CheckoutRequest;
 import com.campus.library.dto.ReservationRequest;
 import com.campus.library.entity.Account;
 import com.campus.library.entity.Book;
-import com.campus.library.entity.ClockSetting;
 import com.campus.library.entity.Loan;
 import com.campus.library.entity.Reservation;
 import com.campus.library.exception.ApiException;
 import com.campus.library.mapper.AccountMapper;
 import com.campus.library.mapper.BookMapper;
-import com.campus.library.mapper.ClockSettingMapper;
 import com.campus.library.mapper.LoanMapper;
 import com.campus.library.mapper.ReservationMapper;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -45,17 +41,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class CirculationService {
 
     private static final int LOAN_PERIOD_DAYS = 14;
-    private static final ZoneId SHANGHAI_ZONE = ZoneId.of("Asia/Shanghai");
     private static final ZoneOffset SHANGHAI_OFFSET = ZoneOffset.ofHours(8);
 
     private final BookMapper bookMapper;
     private final LoanMapper loanMapper;
     private final ReservationMapper reservationMapper;
     private final AccountMapper accountMapper;
-    private final ClockSettingMapper clockSettingMapper;
+    private final ClockService clockService;
     private final IdempotencyService idempotencyService;
     private final AuthService authService;
-    private final AppProperties appProperties;
     private final TransactionTemplate transactionTemplate;
 
     public CirculationService(
@@ -63,20 +57,18 @@ public class CirculationService {
             LoanMapper loanMapper,
             ReservationMapper reservationMapper,
             AccountMapper accountMapper,
-            ClockSettingMapper clockSettingMapper,
+            ClockService clockService,
             IdempotencyService idempotencyService,
             AuthService authService,
-            AppProperties appProperties,
             TransactionTemplate transactionTemplate
     ) {
         this.bookMapper = bookMapper;
         this.loanMapper = loanMapper;
         this.reservationMapper = reservationMapper;
         this.accountMapper = accountMapper;
-        this.clockSettingMapper = clockSettingMapper;
+        this.clockService = clockService;
         this.idempotencyService = idempotencyService;
         this.authService = authService;
-        this.appProperties = appProperties;
         this.transactionTemplate = transactionTemplate;
     }
 
@@ -133,7 +125,7 @@ public class CirculationService {
                         throw new ApiException(HttpStatus.CONFLICT, "OUT_OF_STOCK", "暂无可借图书", reqIdStr);
                     }
 
-                    LocalDate today = readBusinessDate();
+                    LocalDate today = clockService.readClock().today();
                     LocalDate dueOn = today.plusDays(LOAN_PERIOD_DAYS);
 
                     Loan loan = new Loan();
@@ -213,7 +205,7 @@ public class CirculationService {
                         throw new ApiException(HttpStatus.CONFLICT, "LOAN_ALREADY_RETURNED", "该借阅记录已归还，不可重复办理", reqIdStr);
                     }
 
-                    LocalDate today = readBusinessDate();
+                    LocalDate today = clockService.readClock().today();
                     if (today.isBefore(loan.getBorrowedOn())) {
                         throw new ApiException(
                                 HttpStatus.CONFLICT,
@@ -347,7 +339,7 @@ public class CirculationService {
      * 查询指定学生的借阅记录（供 DU-01 归属校验与学生本人记录页使用）。
      */
     public List<Map<String, Object>> listStudentLoans(Long studentId) {
-        LocalDate today = readBusinessDate();
+        LocalDate today = clockService.readClock().today();
         return loanMapper.selectList(
                         Wrappers.<Loan>lambdaQuery()
                                 .eq(Loan::getStudentId, studentId)
@@ -435,15 +427,5 @@ public class CirculationService {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_STUDENT", "目标学生账号不存在或已停用", requestId);
         }
         return student.getUserId();
-    }
-
-    private LocalDate readBusinessDate() {
-        if (appProperties.isExperimentalClockEnabled()) {
-            ClockSetting clock = clockSettingMapper.selectById((short) 1);
-            if (clock != null && clock.getSimDate() != null) {
-                return clock.getSimDate();
-            }
-        }
-        return LocalDate.now(SHANGHAI_ZONE);
     }
 }
