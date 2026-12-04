@@ -9,10 +9,13 @@
   };
 
   var NAV = [
-    { href: 'catalog.html',  text: '馆藏检索',       roles: ['student', 'librarian'] },
-    { href: 'book-new.html', text: '新书登记',       roles: ['librarian'] },
-    { href: 'my-loans.html', text: '我的借阅与预约', roles: ['student'] },
-    { href: 'accounts.html', text: '账号管理',       roles: ['sysadmin'] }
+    { href: 'catalog.html',   text: '馆藏检索',       roles: ['student', 'librarian'] },
+    { href: 'my-loans.html',  text: '我的借阅与预约', roles: ['student'] },
+    { href: 'recommend.html', text: '专业推荐',       roles: ['student'] },
+    { href: 'book-new.html',  text: '新书登记',       roles: ['librarian'] },
+    { href: 'ranking.html',   text: '借阅榜',         roles: ['librarian'] },
+    { href: 'purchase.html',  text: '采购建议',       roles: ['buyer'] },
+    { href: 'accounts.html',  text: '账号管理',       roles: ['sysadmin'] }
   ];
 
   /* ---------------- request_id：写操作统一用 UUID v4 ---------------- */
@@ -96,7 +99,7 @@
   /* ---------------- 登录态与菜单 ---------------- */
   function homeFor(role) {
     if (role === 'sysadmin') { return 'accounts.html'; }
-    if (role === 'buyer') { return 'index.html'; }
+    if (role === 'buyer') { return 'purchase.html'; }
     return 'catalog.html';
   }
 
@@ -279,6 +282,25 @@
   /* 我的借阅与预约：学生本人 */
   PAGES['my-loans'] = function (ctx) {
     var titles = {};
+    var simDate = null;          /* 服务端业务日期，用来算"还剩几天" */
+
+    /* 业务日期取自 /health 的 clock.sim_date：
+     * 管理员把模拟日期往前调，这里的剩余天数会立即跟着变。 */
+    function loadClock() {
+      return api('/health').then(function (h) {
+        simDate = (h && h.clock && h.clock.sim_date) || null;
+      }, function () {
+        simDate = null;
+      });
+    }
+
+    function daysLeft(dueOn) {
+      if (!simDate || !dueOn) { return null; }
+      var from = new Date(simDate + 'T00:00:00');
+      var to = new Date(dueOn + 'T00:00:00');
+      if (isNaN(from.getTime()) || isNaN(to.getTime())) { return null; }
+      return Math.round((to - from) / 86400000);
+    }
 
     function loadTitleMap() {
       return api('/api/books?page=1&size=50').then(function (res) {
@@ -292,10 +314,12 @@
     }
 
     function load() {
-      return Promise.all([
-        api('/api/circulation/loans'),
-        api('/api/circulation/reservations')
-      ]).then(function (out) {
+      return loadClock().then(function () {
+        return Promise.all([
+          api('/api/circulation/loans'),
+          api('/api/circulation/reservations')
+        ]);
+      }).then(function (out) {
         renderLoans(out[0] || []);
         renderReservations(out[1] || []);
       }).catch(function (e) {
@@ -314,16 +338,36 @@
         var action = returned
           ? '<span class="badge off">已归还</span>'
           : '<button class="sm primary act-return" data-id="' + l.loan_id + '">归还</button>';
-        return '<tr>' +
+
+        /* 到期提醒：即将到期（≤3 天，黄）与已逾期（<0 天，红）必须区分开，
+         * 需求 3.4 与表 3 都明确要求两种状态在页面上一眼能分开。 */
+        var delta = returned ? null : daysLeft(l.due_on);
+        var rowClass = '';
+        var statusCell;
+        if (returned) {
+          statusCell = '<span class="badge off">已归还 ' + esc(returned) + '</span>';
+        } else if (delta === null) {
+          statusCell = '<span class="badge">在借</span>';
+        } else if (delta < 0) {
+          rowClass = ' class="row-overdue"';
+          statusCell = '<span class="badge danger">已逾期 ' + (-delta) + ' 天</span>';
+        } else if (delta <= 3) {
+          rowClass = ' class="row-due-soon"';
+          statusCell = '<span class="badge warn">还剩 ' + delta + ' 天</span>';
+        } else {
+          statusCell = '<span class="badge">还剩 ' + delta + ' 天</span>';
+        }
+
+        return '<tr' + rowClass + '>' +
           '<td>' + nameOf(l.book_id) + '</td>' +
           '<td>' + esc(l.borrowed_on) + '</td>' +
           '<td>' + esc(l.due_on) + '</td>' +
-          '<td>' + (returned ? esc(returned) : '<span class="badge">在借</span>') + '</td>' +
+          '<td>' + statusCell + '</td>' +
           '<td>' + action + '</td>' +
           '</tr>';
       }).join('');
       host.innerHTML = '<table><thead><tr>' +
-        '<th>书目</th><th>借出日</th><th>应还日</th><th>实还日</th><th>操作</th>' +
+        '<th>书目</th><th>借出日</th><th>应还日</th><th>状态</th><th>操作</th>' +
         '</tr></thead><tbody>' + html + '</tbody></table>';
 
       host.querySelectorAll('.act-return').forEach(function (btn) {
@@ -378,6 +422,124 @@
     }
 
     loadTitleMap().then(load);
+  };
+
+  /* 借阅榜：图书馆管理员（D-W2-1） */
+  PAGES.ranking = function () {
+    api('/api/analysis/ranking').then(function (res) {
+      var items = pickList(res);
+      var host = document.getElementById('list');
+      if (!items.length) {
+        host.innerHTML = '<div class="empty">还没有借阅数据。</div>';
+        return;
+      }
+      host.innerHTML = '<table><thead><tr>' +
+        '<th class="num">名次</th><th class="num">book_id</th><th>书名</th>' +
+        '<th class="num">借阅次数</th><th class="num">当前可借</th>' +
+        '</tr></thead><tbody>' + items.map(function (b) {
+          var rank = (b.rank === undefined || b.rank === null) ? '' : b.rank;
+          var rc = (rank !== '' && rank <= 3) ? ' class="row-top"' : '';
+          return '<tr' + rc + '>' +
+            '<td class="num">' + esc(rank) + '</td>' +
+            '<td class="num">' + esc(b.book_id) + '</td>' +
+            '<td>' + esc(b.title) + '</td>' +
+            '<td class="num">' + esc(b.borrow_count) + '</td>' +
+            '<td class="num"><span class="badge' + (b.available_count > 0 ? '' : ' zero') + '">' +
+              esc(b.available_count) + '</span></td>' +
+            '</tr>';
+        }).join('') + '</tbody></table>';
+    }, function (e) {
+      document.getElementById('list').innerHTML =
+        '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+    });
+  };
+
+  /* 专业推荐：学生本人（D-W2-1） */
+  PAGES.recommend = function () {
+    api('/api/analysis/major-recommendation').then(function (r) {
+      var host = document.getElementById('list');
+      var head = document.getElementById('major');
+      if (head) {
+        head.textContent = r.major_name ? (r.major_name + '（' + (r.major_code || '') + '）') : '';
+      }
+      var items = pickList(r);
+      if (!items.length) {
+        host.innerHTML = '<div class="empty">本专业目前还没有借阅记录，暂无推荐。</div>';
+        return;
+      }
+      host.innerHTML = '<table><thead><tr>' +
+        '<th class="num">#</th><th class="num">book_id</th><th>书名</th>' +
+        '<th class="num">本专业借阅次数</th><th class="num">当前可借</th>' +
+        '</tr></thead><tbody>' + items.map(function (b, i) {
+          return '<tr>' +
+            '<td class="num">' + (i + 1) + '</td>' +
+            '<td class="num">' + esc(b.book_id) + '</td>' +
+            '<td>' + esc(b.title) + '</td>' +
+            '<td class="num">' + esc(b.borrow_count) + '</td>' +
+            '<td class="num"><span class="badge' + (b.available_count > 0 ? '' : ' zero') + '">' +
+              esc(b.available_count) + '</span></td>' +
+            '</tr>';
+        }).join('') + '</tbody></table>';
+    }, function (e) {
+      document.getElementById('list').innerHTML =
+        '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+    });
+  };
+
+  /* 采购建议：采购员（D-W2-1，三态：待同步 / 暂不可用 / 暂无建议） */
+  PAGES.purchase = function () {
+    api('/api/purchase/suggestions').then(function (res) {
+      var items = pickList(res);
+      var status = (res && res.status) || 'ok';
+      var statusMap = {
+        pending_sync: ['待同步', 'warn'],
+        unavailable: ['暂不可用', 'off'],
+        error: ['暂不可用', 'off'],
+        ok: ['正常', '']
+      };
+      var meta = statusMap[status] || [status, 'off'];
+      var banner = document.getElementById('status');
+      if (banner) {
+        banner.innerHTML = '云端建议状态：<span class="badge ' + meta[1] + '">' + esc(meta[0]) + '</span>';
+      }
+
+      var host = document.getElementById('list');
+      if (!items.length) {
+        /* 数据源尚未就绪时也是合法业务状态：告诉使用者为什么是空的，
+         * 而不是显示一张空白表格。 */
+        host.innerHTML = '<div class="empty">暂无采购建议条目。' +
+          (status === 'pending_sync' ? '（云端结果待同步，稍后刷新）' : '') + '</div>';
+        return;
+      }
+      host.innerHTML = '<table><thead><tr>' +
+        '<th class="num">book_id</th><th>书名</th><th class="num">预约人数</th>' +
+        '<th class="num">当前可借</th><th>建议采购量</th>' +
+        '</tr></thead><tbody>' + items.map(function (b) {
+          var qty = b.suggested_qty;
+          var cell;
+          if (b.sync_state === 'PENDING' || b.sync_state === 'pending_sync') {
+            cell = '<span class="badge warn">待同步</span>';
+          } else if (b.sync_state === 'UNAVAILABLE' || b.sync_state === 'unavailable') {
+            cell = '<span class="badge off">暂不可用</span>';
+          } else if (qty === 0 || qty === null || qty === undefined) {
+            cell = '<span class="text-muted">暂无建议</span>';
+          } else {
+            cell = '<strong>' + esc(qty) + '</strong> 本';
+          }
+          return '<tr>' +
+            '<td class="num">' + esc(b.book_id) + '</td>' +
+            '<td>' + esc(b.title) + '</td>' +
+            '<td class="num">' + esc(b.reservation_count === undefined ? b.reservations : b.reservation_count) + '</td>' +
+            '<td class="num">' + esc(b.available_count) + '</td>' +
+            '<td>' + cell + '</td>' +
+            '</tr>';
+        }).join('') + '</tbody></table>';
+    }, function (e) {
+      var host = document.getElementById('list');
+      if (host) { host.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>'; }
+      var banner = document.getElementById('status');
+      if (banner) { banner.innerHTML = '云端建议状态：<span class="badge off">暂不可用</span>'; }
+    });
   };
 
   /* 新书登记：图书馆管理员 */
