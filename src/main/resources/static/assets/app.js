@@ -31,6 +31,40 @@
     });
   }
 
+  /* ---------------- 错误文案 ----------------
+   * 后端返回 { error_code, message }，message 本身已是中文，优先直接用；
+   * 这里只补 message 缺失、网络中断、会话失效这几种浏览器端才看得见的情况。 */
+  var CODE_TEXT = {
+    UNAUTHENTICATED: '登录已失效，请重新登录',
+    ACCOUNT_INACTIVE: '账号已停用，请联系管理员',
+    INVALID_CREDENTIALS: '账号或密码不正确',
+    FORBIDDEN: '当前角色无权执行这个操作',
+    ALREADY_BORROWED: '这本书您已借过且尚未归还',
+    ALREADY_RESERVED: '您已经预约过这本书了',
+    OUT_OF_STOCK: '这本书已没有可借副本',
+    INVENTORY_OVERFLOW: '库存数量超出上限，无法继续操作',
+    LOAN_NOT_FOUND: '找不到这条借阅记录',
+    LOAN_ALREADY_RETURNED: '这条记录已经归还过了',
+    BOOK_NOT_FOUND: '找不到这本书',
+    RESERVATION_NOT_FOUND: '找不到这条预约记录',
+    MAJOR_NOT_SET: '当前账号未设置专业，请联系管理员',
+    MAJOR_REQUIRED: '学生账号必须指定专业',
+    EXPERIMENTAL_CLOCK_DISABLED: '当前环境未开启模拟日期功能',
+    INVALID_ARGUMENT: '提交的内容不合规，请检查后重试',
+    INVALID_PAYLOAD: '请求格式不正确'
+  };
+
+  function friendlyError(status, data) {
+    var code = (data && data.error_code) || '';
+    if (status === 401) { return CODE_TEXT.UNAUTHENTICATED; }
+    if (data && data.message) { return data.message; }
+    if (CODE_TEXT[code]) { return CODE_TEXT[code]; }
+    if (status >= 500) { return '服务器暂时不可用（HTTP ' + status + '），请稍后重试'; }
+    if (status === 403) { return CODE_TEXT.FORBIDDEN; }
+    if (status === 404) { return '找不到请求的接口（HTTP 404）'; }
+    return '请求失败（HTTP ' + status + '）';
+  }
+
   /* ---------------- 统一请求封装 ---------------- */
   function api(path, options) {
     options = options || {};
@@ -39,14 +73,26 @@
       init.headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(options.body);
     }
-    return fetch(path, init).then(function (res) {
+    return fetch(path, init).catch(function () {
+      /* fetch 本身失败＝根本没连上服务端，此时没有任何响应可解析 */
+      var e = new Error('连不上服务器，请确认后端已启动（127.0.0.1:8080）');
+      e.status = 0;
+      e.code = 'NETWORK';
+      throw e;
+    }).then(function (res) {
       return res.text().then(function (text) {
         var data = null;
         if (text) { try { data = JSON.parse(text); } catch (e) { data = text; } }
         if (!res.ok) {
-          var err = new Error((data && (data.message || data.error_code)) || ('HTTP ' + res.status));
+          var err = new Error(friendlyError(res.status, data));
           err.status = res.status;
+          err.code = (data && data.error_code) || '';
           err.data = data;
+          /* 会话失效时提示一次并回登录页，避免用户停在空白表格上反复点 */
+          if (res.status === 401 && location.pathname.indexOf('login.html') < 0) {
+            toast(err.message, 'err');
+            setTimeout(function () { location.href = 'login.html'; }, 1200);
+          }
           throw err;
         }
         return data;
