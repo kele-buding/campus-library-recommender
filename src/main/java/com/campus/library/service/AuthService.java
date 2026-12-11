@@ -11,7 +11,6 @@ import com.campus.library.exception.ApiException;
 import com.campus.library.mapper.AccountMapper;
 import com.campus.library.mapper.AuditLogMapper;
 import com.campus.library.mapper.MajorMapper;
-import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.servlet.http.HttpSession;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -52,21 +51,15 @@ public class AuthService {
         CHECKIN,
         RESERVE,
         VIEW_STUDENT_LOANS,
-        VIEW_PROXY_STUDENTS,
         VIEW_RANKING,
         VIEW_PURCHASE,
         VIEW_RECOMMENDATION,
         MANAGE_ACCOUNT,
-        MANAGE_CLOCK
+        MANAGE_CLOCK,
+        MANAGE_REMINDERS
     }
 
     public record AuthContext(Long actorId, String loginName, String role, Long majorId, String displayCode) {}
-
-    public record ProxyStudent(
-            @JsonProperty("student_id") Long studentId,
-            @JsonProperty("display_code") String displayCode,
-            @JsonProperty("borrow_allowed") boolean borrowAllowed
-    ) {}
 
     private static final Map<Action, Set<String>> ROLE_WHITELIST = new EnumMap<>(Action.class);
 
@@ -77,12 +70,12 @@ public class AuthService {
         ROLE_WHITELIST.put(Action.CHECKIN, Set.of(Account.ROLE_STUDENT, Account.ROLE_LIBRARIAN));
         ROLE_WHITELIST.put(Action.RESERVE, Set.of(Account.ROLE_STUDENT));
         ROLE_WHITELIST.put(Action.VIEW_STUDENT_LOANS, Set.of(Account.ROLE_STUDENT, Account.ROLE_LIBRARIAN));
-        ROLE_WHITELIST.put(Action.VIEW_PROXY_STUDENTS, Set.of(Account.ROLE_LIBRARIAN));
         ROLE_WHITELIST.put(Action.VIEW_RANKING, Set.of(Account.ROLE_LIBRARIAN));
         ROLE_WHITELIST.put(Action.VIEW_PURCHASE, Set.of(Account.ROLE_BUYER));
         ROLE_WHITELIST.put(Action.VIEW_RECOMMENDATION, Set.of(Account.ROLE_STUDENT));
         ROLE_WHITELIST.put(Action.MANAGE_ACCOUNT, Set.of(Account.ROLE_SYSADMIN));
         ROLE_WHITELIST.put(Action.MANAGE_CLOCK, Set.of(Account.ROLE_LIBRARIAN));
+        ROLE_WHITELIST.put(Action.MANAGE_REMINDERS, Set.of(Account.ROLE_LIBRARIAN));
     }
 
     private final AccountMapper accountMapper;
@@ -283,23 +276,6 @@ public class AuthService {
         return accountMapper.selectList(Wrappers.<Account>lambdaQuery().orderByAsc(Account::getUserId))
                 .stream()
                 .map(this::toAccountView)
-                .toList();
-    }
-
-    public List<ProxyStudent> listProxyStudents(AuthContext actor) {
-        if (!Account.ROLE_LIBRARIAN.equals(actor.role())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "仅图书馆管理员可查看代办学生选项");
-        }
-        return accountMapper.selectList(Wrappers.<Account>lambdaQuery()
-                        .select(Account::getUserId, Account::getDisplayCode, Account::getRole, Account::getIsActive)
-                        .and(eligible -> eligible.eq(Account::getRole, Account.ROLE_STUDENT)
-                                .eq(Account::getIsActive, true)
-                                .or().exists("SELECT 1 FROM loan WHERE loan.student_id = account.user_id " +
-                                        "AND loan.returned_on IS NULL"))
-                        .orderByAsc(Account::getUserId))
-                .stream()
-                .map(account -> new ProxyStudent(account.getUserId(), account.getDisplayCode(),
-                        Account.ROLE_STUDENT.equals(account.getRole()) && Boolean.TRUE.equals(account.getIsActive())))
                 .toList();
     }
 

@@ -6,6 +6,7 @@ import com.campus.library.entity.DatasetSeedState;
 import com.campus.library.mapper.BookMapper;
 import com.campus.library.mapper.ClockSettingMapper;
 import com.campus.library.mapper.DatasetSeedStateMapper;
+import com.campus.library.service.CloudQuotaService;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
@@ -13,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+
 
 /**
  * DU-10 运维诊断接口（health_check）。
@@ -25,19 +27,22 @@ public class HealthController {
     private final ClockSettingMapper clockSettingMapper;
     private final DatasetSeedStateMapper datasetSeedStateMapper;
     private final AppProperties appProperties;
+    private final CloudQuotaService cloudQuotaService;
 
     public HealthController(
             JdbcTemplate jdbcTemplate,
             BookMapper bookMapper,
             ClockSettingMapper clockSettingMapper,
             DatasetSeedStateMapper datasetSeedStateMapper,
-            AppProperties appProperties
+            AppProperties appProperties,
+            CloudQuotaService cloudQuotaService
     ) {
         this.jdbcTemplate = jdbcTemplate;
         this.bookMapper = bookMapper;
         this.clockSettingMapper = clockSettingMapper;
         this.datasetSeedStateMapper = datasetSeedStateMapper;
         this.appProperties = appProperties;
+        this.cloudQuotaService = cloudQuotaService;
     }
 
     @GetMapping("/health")
@@ -72,6 +77,13 @@ public class HealthController {
         Map<String, Object> cloudInfo = new LinkedHashMap<>();
         cloudInfo.put("mock_mode", appProperties.getCloud().isMockMode());
         cloudInfo.put("region", appProperties.getCloud().getRegion());
+
+        CloudQuotaService.QuotaStatus quota = cloudQuotaService.getStatus();
+
+        cloudInfo.put("monthly_limit", quota.monthlyLimit());
+        cloudInfo.put("used", quota.used());
+        cloudInfo.put("remaining", quota.remaining());
+        cloudInfo.put("exhausted", quota.exhausted());
 
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("status", dbOk ? "ok" : "degraded");

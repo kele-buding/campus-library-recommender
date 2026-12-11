@@ -24,8 +24,11 @@ import com.campus.library.mapper.MajorMapper;
 import com.campus.library.mapper.ReservationMapper;
 import com.campus.library.service.SeedConflictException;
 import com.campus.library.service.SeedDatasetService;
+import com.campus.library.service.CloudQuotaService;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.time.YearMonth;
+import java.time.ZoneId;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,6 +40,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * DU-10 初始化数据集与健康检查验证测试（对应详细设计用例 INIT-01 与第 13.1 节）。
@@ -68,10 +72,19 @@ class SeedDatasetServiceTest {
     private PasswordEncoder passwordEncoder;
     @Autowired
     private MockMvc mockMvc;
+    @Autowired
+    private CloudQuotaService cloudQuotaService;
 
     @BeforeEach
     void resetBeforeEach() {
         seedDatasetService.seedDataset(true);
+
+        ReflectionTestUtils.setField(cloudQuotaService, "monthlyRequests", 0);
+        ReflectionTestUtils.setField(
+                cloudQuotaService,
+                "budgetMonth",
+                YearMonth.now(ZoneId.of("Asia/Shanghai"))
+        );
     }
 
     @Test
@@ -163,5 +176,15 @@ class SeedDatasetServiceTest {
                 .andExpect(jsonPath("$.dataset.seeded").value(true))
                 .andExpect(jsonPath("$.dataset.book_count").value(15))
                 .andExpect(jsonPath("$.clock.sim_date").value("2026-11-20"));
+    }
+
+    @Test
+    void resettingDatasetMustNotResetCloudQuota() {
+        assertThat(cloudQuotaService.tryConsume()).isTrue();
+        assertThat(cloudQuotaService.tryConsume()).isTrue();
+
+        seedDatasetService.seedDataset(true);
+
+        assertThat(cloudQuotaService.getStatus().used()).isEqualTo(2);
     }
 }

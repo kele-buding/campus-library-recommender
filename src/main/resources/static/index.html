@@ -1,37 +1,124 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>校园图书借阅系统</title>
-<link rel="stylesheet" href="assets/app.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>校园图书借阅系统 - 采购建议</title>
+  <link rel="stylesheet" href="assets/app.css">
 </head>
-<body data-page="home" data-roles="">
+<body data-page="home">
 <header class="topbar">
   <div class="brand">校园图书借阅系统</div>
   <nav id="nav"></nav>
   <div id="who"></div>
 </header>
+
 <main>
-  <div class="card" id="panel"><div class="empty">正在确认身份…</div></div>
+  <div class="card" id="panel">
+    <h1>采购建议</h1>
+    <p class="sub">正在加载采购建议...</p>
+  </div>
 </main>
+
 <div id="toast"></div>
 <script src="assets/app.js"></script>
 <script>
-(function () {
-  App.api('/api/auth/me').then(function (ctx) {
-    App.api('/api/auth/logout', { method: 'POST' }).then(function () {}, function () {});
-    var home = App.homeFor(ctx.role);
-    if (ctx.role !== 'buyer') { location.href = home; return; }
-    /* 采购员在第一周没有对应页面，第二周由 D-W2-1 提供采购建议页 */
-    document.getElementById('panel').innerHTML =
-      '<h1>采购员</h1>' +
-      '<p class="sub">采购建议页按计划在第二周交付（D-W2-1），本周暂无可用页面。</p>' +
-      '<a class="btn" href="login.html">退出登录</a>';
-  }).catch(function () {
-    location.href = 'login.html';
-  });
-})();
+  (function () {
+    var panel = document.getElementById('panel');
+
+    function showError(message) {
+      panel.innerHTML =
+              '<h1>采购建议</h1>' +
+              '<p class="sub">' + App.esc(message) + '</p>' +
+              '<button class="btn" id="retry">重新加载</button>';
+
+      document.getElementById('retry').addEventListener('click', loadSuggestions);
+    }
+
+    function loadSuggestions() {
+      panel.innerHTML =
+              '<h1>采购建议</h1><p class="sub">正在加载...</p>';
+
+      App.api('/api/purchase/suggestions')
+              .then(function (data) {
+                renderSuggestions(data);
+              })
+              .catch(function (error) {
+                if (error.status === 401) {
+                  location.href = 'login.html';
+                  return;
+                }
+                showError('加载失败：' + error.message);
+              });
+    }
+
+    function renderSuggestions(data) {
+      var statusText = {
+        available: '采购建议可用',
+        pending_sync: '部分结果等待同步',
+        unavailable: '采购建议暂不可用'
+      };
+
+      var status = data.status || 'unavailable';
+      var html =
+              '<h1>采购建议</h1>' +
+              '<p class="sub">当前状态：' +
+              App.esc(statusText[status] || '状态未知') +
+              '</p>' +
+              '<button class="btn" id="refresh">刷新采购建议</button>';
+
+      var items = data.items || [];
+
+      if (items.length === 0) {
+        html += '<p class="empty">目前没有可显示的采购建议。</p>';
+      } else {
+        html +=
+                '<div style="overflow-x:auto;margin-top:16px">' +
+                '<table>' +
+                '<thead><tr>' +
+                '<th>书籍编号</th>' +
+                '<th>书名</th>' +
+                '<th>建议采购量</th>' +
+                '<th>计算时间</th>' +
+                '</tr></thead><tbody>';
+
+        items.forEach(function (item) {
+          html +=
+                  '<tr>' +
+                  '<td>' + App.esc(item.bookId) + '</td>' +
+                  '<td>' + App.esc(item.title) + '</td>' +
+                  '<td>' + App.esc(item.suggestedQty) + '</td>' +
+                  '<td>' + App.esc(item.computedAt) + '</td>' +
+                  '</tr>';
+        });
+
+        html += '</tbody></table></div>';
+      }
+
+      if (status !== 'available') {
+        html +=
+                '<p class="sub">部分书目可能暂时无法提供最新采购建议，请稍后刷新。</p>';
+      }
+
+      panel.innerHTML = html;
+
+      document.getElementById('refresh')
+              .addEventListener('click', loadSuggestions);
+    }
+
+    App.api('/api/auth/me')
+            .then(function (ctx) {
+              if (ctx.role !== 'buyer') {
+                location.href = App.homeFor(ctx.role);
+                return;
+              }
+
+              loadSuggestions();
+            })
+            .catch(function () {
+              location.href = 'login.html';
+            });
+  })();
 </script>
 </body>
 </html>

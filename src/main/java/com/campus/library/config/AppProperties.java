@@ -1,5 +1,6 @@
 package com.campus.library.config;
 
+import com.campus.library.entity.Reminder;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,6 +13,7 @@ public class AppProperties {
 
     private boolean experimentalClockEnabled = true;
     private Seed seed = new Seed();
+    private Reminder reminder = new Reminder();
     private Cloud cloud = new Cloud();
 
     @Bean
@@ -34,6 +36,10 @@ public class AppProperties {
     public void setSeed(Seed seed) {
         this.seed = seed;
     }
+
+    public Reminder getReminder() {return reminder;}
+
+    public void setReminder(Reminder reminder) {this.reminder = reminder;}
 
     public Cloud getCloud() {
         return cloud;
@@ -91,6 +97,18 @@ public class AppProperties {
 
         public void setMonthlyBudgetLimit(int monthlyBudgetLimit) {
             this.monthlyBudgetLimit = monthlyBudgetLimit;
+        }
+    }
+
+    public static class Reminder {
+        private String callbackSecret = "";
+
+        public String getCallbackSecret() {
+            return callbackSecret;
+        }
+
+        public void setCallbackSecret(String callbackSecret) {
+            this.callbackSecret = callbackSecret;
         }
     }
 }
