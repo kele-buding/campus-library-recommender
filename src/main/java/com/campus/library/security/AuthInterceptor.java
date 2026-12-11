@@ -5,6 +5,7 @@ import com.campus.library.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
@@ -25,9 +26,11 @@ public class AuthInterceptor implements HandlerInterceptor {
     public static final String ATTR_AUTH_CONTEXT = "AUTH_CONTEXT";
 
     private final AuthService authService;
+    private final SessionCsrf sessionCsrf;
 
-    public AuthInterceptor(AuthService authService) {
+    public AuthInterceptor(AuthService authService, SessionCsrf sessionCsrf) {
         this.authService = authService;
+        this.sessionCsrf = sessionCsrf;
     }
 
     @Override
@@ -35,11 +38,16 @@ public class AuthInterceptor implements HandlerInterceptor {
         if (!(handler instanceof HandlerMethod method)) {
             return true;
         }
+        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
         RequireAction requireAction = method.getMethodAnnotation(RequireAction.class);
         if (requireAction == null) {
             requireAction = method.getBeanType().getAnnotation(RequireAction.class);
         }
         if (requireAction == null) {
+            if (!method.hasMethodAnnotation(PublicApi.class)) {
+                throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "无权执行该操作");
+            }
+            sessionCsrf.verifyWrite(request);
             return true;
         }
 
@@ -51,6 +59,7 @@ public class AuthInterceptor implements HandlerInterceptor {
                 targetStudentId,
                 requestId
         );
+        sessionCsrf.verifyWrite(request);
         request.setAttribute(ATTR_AUTH_CONTEXT, ctx);
         return true;
     }
@@ -63,7 +72,6 @@ public class AuthInterceptor implements HandlerInterceptor {
         throw new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "请先登录");
     }
 
-    @SuppressWarnings("unchecked")
     private Long resolveStudentIdParam(HttpServletRequest request, String paramName) {
         if (paramName == null || paramName.isBlank()) {
             return null;

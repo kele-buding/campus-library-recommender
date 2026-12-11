@@ -88,7 +88,10 @@ mvn '-Dtest=SeedDatasetServiceTest#init01_seedIsIdempotentAndMatchesChapter13' \
 
 | 方法 | 路径 | 允许角色 | 说明 |
 | :--- | :--- | :--- | :--- |
+| `GET` | `/api/auth/csrf` | 公开 | 取得当前会话的 `csrf_token` |
 | `POST` | `/api/auth/login` | 公开 | 四角色登录 |
+| `GET` | `/api/auth/me` | 四种已登录角色 | 查看当前会话 |
+| `POST` | `/api/auth/logout` | 持会话的客户端 | 退出并注销会话 |
 | `GET` | `/api/books` | 学生、图书馆管理员 | 馆藏检索：`keyword`/`category`/`page`/`size`（默认 20、上限 50） |
 | `POST` | `/api/books` | 图书馆管理员 | 新书登记，初始可借量等于馆藏总数、`version=1` |
 | `GET` | `/api/analysis/ranking` | 图书馆管理员 | 借阅榜 Top 10（次数降序、`book_id` 升序） |
@@ -107,6 +110,14 @@ mvn '-Dtest=SeedDatasetServiceTest#init01_seedIsIdempotentAndMatchesChapter13' \
 
 接口详设与角色 C 验收记录见 `docs/角色C-第1-2周完成说明.md` 与
 `docs/角色C-第3周完成说明.md`。
+
+### 请求与会话约定（A-W3-1）
+
+客户端先调用 `GET /api/auth/csrf`，保存会话 Cookie，并在所有 API 写请求（含登录和退出）中发送 `X-CSRF-Token`。登录成功后会话 ID 和令牌同时更新，后续写请求使用登录响应中的新 `csrf_token`，或重新调用取令牌接口。浏览器页面会自动处理这些步骤。
+
+接口失败返回 JSON，包含 `error_code`、`message` 与 `request_id`。客户端可发送 UUID 格式的 `X-Request-Id` 用于排查错误。借还、预约和登记仍用请求体中的 `requestId` 保证幂等，建议头部使用同一个 UUID。
+
+会话 Cookie 使用 `HttpOnly` 和 `SameSite=Lax`。通过 HTTPS 部署时设置 `SESSION_COOKIE_SECURE=true`。
 
 ### 实验时钟（B-W1-2 / DU-07）
 

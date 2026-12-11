@@ -46,6 +46,7 @@ public class AuthService {
     );
 
     public enum Action {
+        VIEW_SESSION,
         CATALOG_QUERY,
         BOOK_REGISTER,
         CHECKOUT,
@@ -71,6 +72,7 @@ public class AuthService {
     private static final Map<Action, Set<String>> ROLE_WHITELIST = new EnumMap<>(Action.class);
 
     static {
+        ROLE_WHITELIST.put(Action.VIEW_SESSION, VALID_ROLES);
         ROLE_WHITELIST.put(Action.CATALOG_QUERY, Set.of(Account.ROLE_STUDENT, Account.ROLE_LIBRARIAN));
         ROLE_WHITELIST.put(Action.BOOK_REGISTER, Set.of(Account.ROLE_LIBRARIAN));
         ROLE_WHITELIST.put(Action.CHECKOUT, Set.of(Account.ROLE_STUDENT, Account.ROLE_LIBRARIAN));
@@ -108,7 +110,7 @@ public class AuthService {
     /**
      * 四角色登录：未知账号、错误密码或已停用账号统一提示，防止账号枚举。
      */
-    public AuthContext login(String loginName, String rawPassword, HttpSession session) {
+    public AuthContext login(String loginName, String rawPassword) {
         Account account = accountMapper.selectOne(
                 Wrappers.<Account>lambdaQuery().eq(Account::getLoginName, loginName.trim()));
         if (account == null
@@ -117,7 +119,6 @@ public class AuthService {
             recordAudit(account != null ? account.getUserId() : null, "login", "account:" + loginName, "denied");
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "账号或密码错误，或账号已停用");
         }
-        session.setAttribute(SESSION_USER_ID, account.getUserId());
         recordAudit(account.getUserId(), "login", "account:" + account.getUserId(), "success");
         return toContext(account);
     }

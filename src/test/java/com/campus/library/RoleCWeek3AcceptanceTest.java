@@ -1,5 +1,6 @@
 package com.campus.library;
 
+import static com.campus.library.ApiTestSession.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -415,7 +416,7 @@ class RoleCWeek3AcceptanceTest {
 
     private void checkout(MockHttpSession session, long bookId) throws Exception {
         mockMvc.perform(post("/api/circulation/checkout")
-                        .session(session)
+                        .with(csrf(mockMvc, session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "bookId", bookId,
@@ -426,7 +427,7 @@ class RoleCWeek3AcceptanceTest {
 
     private void checkin(MockHttpSession session, long loanId) throws Exception {
         mockMvc.perform(post("/api/circulation/checkin")
-                        .session(session)
+                        .with(csrf(mockMvc, session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loanId", loanId,
@@ -444,6 +445,7 @@ class RoleCWeek3AcceptanceTest {
 
     private MockHttpSession login(String loginName) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .with(csrf(mockMvc, null))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loginName", loginName,

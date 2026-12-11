@@ -1,5 +1,6 @@
 package com.campus.library;
 
+import static com.campus.library.ApiTestSession.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -68,7 +69,7 @@ class RoleCWeek1Week2AcceptanceTest {
         MockHttpSession librarian = login("librarian");
 
         MvcResult created = mockMvc.perform(post("/api/books")
-                        .session(librarian)
+                        .with(csrf(mockMvc, librarian))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "title", "校园读本",
@@ -115,7 +116,7 @@ class RoleCWeek1Week2AcceptanceTest {
         ));
 
         MvcResult first = mockMvc.perform(post("/api/books")
-                        .session(librarian)
+                        .with(csrf(mockMvc, librarian))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isCreated())
@@ -125,7 +126,7 @@ class RoleCWeek1Week2AcceptanceTest {
 
         // 同一 request_id、同一参数重放：复用首次回执，不产生第二本书
         MvcResult second = mockMvc.perform(post("/api/books")
-                        .session(librarian)
+                        .with(csrf(mockMvc, librarian))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isCreated())
@@ -150,7 +151,7 @@ class RoleCWeek1Week2AcceptanceTest {
 
         MockHttpSession buyer = login("buyer");
         mockMvc.perform(post("/api/books")
-                        .session(buyer)
+                        .with(csrf(mockMvc, buyer))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "title", "采购员私登",
@@ -162,7 +163,7 @@ class RoleCWeek1Week2AcceptanceTest {
 
         MockHttpSession student = login("a1");
         mockMvc.perform(post("/api/books")
-                        .session(student)
+                        .with(csrf(mockMvc, student))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "title", "学生私登",
@@ -184,7 +185,7 @@ class RoleCWeek1Week2AcceptanceTest {
         // 前端历史模板会同时带 availableCount；登记语义只认 total_count，
         // 初始可借量必须等于馆藏总数，不能被客户端单独改写。
         MvcResult created = mockMvc.perform(post("/api/books")
-                        .session(librarian)
+                        .with(csrf(mockMvc, librarian))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "title", "禁改库存书",
@@ -307,7 +308,7 @@ class RoleCWeek1Week2AcceptanceTest {
 
         // 归还 A1 的 102（L02）后，累计成功借阅次数不变，榜单顺序不变
         mockMvc.perform(post("/api/circulation/checkin")
-                        .session(librarian)
+                        .with(csrf(mockMvc, librarian))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loanId", 2,
@@ -438,6 +439,7 @@ class RoleCWeek1Week2AcceptanceTest {
 
     private MockHttpSession login(String loginName) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .with(csrf(mockMvc, null))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loginName", loginName,

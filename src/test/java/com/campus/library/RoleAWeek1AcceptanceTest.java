@@ -1,5 +1,6 @@
 package com.campus.library;
 
+import static com.campus.library.ApiTestSession.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -129,7 +130,7 @@ class RoleAWeek1AcceptanceTest {
 
         // 系统管理员可维护专业与账号
         MvcResult createMajorRes = mockMvc.perform(post("/api/admin/majors")
-                        .session(adminSession)
+                        .with(csrf(mockMvc, adminSession))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "code", "CS",
@@ -143,7 +144,7 @@ class RoleAWeek1AcceptanceTest {
 
         // 系统管理员维护 A1 专业 -> 成功
         mockMvc.perform(put("/api/admin/accounts/" + a1.getUserId())
-                        .session(adminSession)
+                        .with(csrf(mockMvc, adminSession))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loginName", "a1",
@@ -167,7 +168,7 @@ class RoleAWeek1AcceptanceTest {
 
         // 系统管理员停用 A1 账号
         mockMvc.perform(patch("/api/admin/accounts/" + a1.getUserId() + "/status")
-                        .session(adminSession)
+                        .with(csrf(mockMvc, adminSession))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("isActive", false))))
                 .andExpect(status().isOk())
@@ -180,6 +181,7 @@ class RoleAWeek1AcceptanceTest {
 
         // 停用后再次登录被拒，且与错误密码返回统一错误码
         mockMvc.perform(post("/api/auth/login")
+                        .with(csrf(mockMvc, null))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loginName", "a1",
@@ -202,7 +204,7 @@ class RoleAWeek1AcceptanceTest {
         // 1. A4 借出 115 号书（库存 1 -> 0, version 1 -> 2）
         UUID reqA4Borrow = UUID.randomUUID();
         MvcResult borrowRes = mockMvc.perform(post("/api/circulation/checkout")
-                        .session(a4Session)
+                        .with(csrf(mockMvc, a4Session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "bookId", 115,
@@ -220,7 +222,7 @@ class RoleAWeek1AcceptanceTest {
         // 2. A5 再借 115 号书 -> 409 OUT_OF_STOCK，库存保持 0，不新增借阅
         UUID reqA5Borrow = UUID.randomUUID();
         mockMvc.perform(post("/api/circulation/checkout")
-                        .session(a5Session)
+                        .with(csrf(mockMvc, a5Session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "bookId", 115,
@@ -236,7 +238,7 @@ class RoleAWeek1AcceptanceTest {
         // 3. A4 归还 115 号书（库存 0 -> 1, version 2 -> 3）
         UUID reqA4Return = UUID.randomUUID();
         mockMvc.perform(post("/api/circulation/checkin")
-                        .session(a4Session)
+                        .with(csrf(mockMvc, a4Session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loanId", loanId,
@@ -362,7 +364,7 @@ class RoleAWeek1AcceptanceTest {
 
         UUID failReqId = UUID.randomUUID();
         mockMvc.perform(post("/api/circulation/checkin")
-                        .session(a1Session)
+                        .with(csrf(mockMvc, a1Session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loanId", 2,
@@ -381,7 +383,7 @@ class RoleAWeek1AcceptanceTest {
         // 2. 正常归还一次（库存 2 -> 3, version 1 -> 2）
         UUID returnReqId = UUID.randomUUID();
         mockMvc.perform(post("/api/circulation/checkin")
-                        .session(a1Session)
+                        .with(csrf(mockMvc, a1Session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loanId", 2,
@@ -393,7 +395,7 @@ class RoleAWeek1AcceptanceTest {
 
         // 3. 相同 request_id 重放 -> 复用原回执，不二次加量
         mockMvc.perform(post("/api/circulation/checkin")
-                        .session(a1Session)
+                        .with(csrf(mockMvc, a1Session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loanId", 2,
@@ -407,7 +409,7 @@ class RoleAWeek1AcceptanceTest {
 
         // 4. 新 request_id 再次归还同一记录 -> 409 LOAN_ALREADY_RETURNED，库存仍为 3
         mockMvc.perform(post("/api/circulation/checkin")
-                        .session(a1Session)
+                        .with(csrf(mockMvc, a1Session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loanId", 2,
@@ -434,7 +436,7 @@ class RoleAWeek1AcceptanceTest {
 
         // 1. A5 重提预约 -> 409 ALREADY_RESERVED，人数仍 3，version 仍 1，库存仍 1
         mockMvc.perform(post("/api/circulation/reservations")
-                        .session(a5Session)
+                        .with(csrf(mockMvc, a5Session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "bookId", 115,
@@ -451,7 +453,7 @@ class RoleAWeek1AcceptanceTest {
         // 2. A5 取消预约 -> 人数 3 -> 2，version 1 -> 2，库存仍 1
         UUID cancelReqId = UUID.randomUUID();
         mockMvc.perform(post("/api/circulation/reservations")
-                        .session(a5Session)
+                        .with(csrf(mockMvc, a5Session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "bookId", 115,
@@ -465,7 +467,7 @@ class RoleAWeek1AcceptanceTest {
 
         // 重放同一取消请求 -> 复用原回执，不重复递增 version
         mockMvc.perform(post("/api/circulation/reservations")
-                        .session(a5Session)
+                        .with(csrf(mockMvc, a5Session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "bookId", 115,
@@ -478,7 +480,7 @@ class RoleAWeek1AcceptanceTest {
 
         // 3. A5 再次预约 -> 人数 2 -> 3，version 2 -> 3，库存仍 1
         mockMvc.perform(post("/api/circulation/reservations")
-                        .session(a5Session)
+                        .with(csrf(mockMvc, a5Session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "bookId", 115,
@@ -502,7 +504,7 @@ class RoleAWeek1AcceptanceTest {
 
         // A1 尝试替 A2 取消 115 号书的预约 -> 403 FORBIDDEN
         mockMvc.perform(post("/api/circulation/reservations")
-                        .session(a1Session)
+                        .with(csrf(mockMvc, a1Session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "bookId", 115,
@@ -529,7 +531,7 @@ class RoleAWeek1AcceptanceTest {
         MockHttpSession libSession = login("librarian", DEFAULT_PWD);
 
         MvcResult borrowRes = mockMvc.perform(post("/api/circulation/checkout")
-                        .session(libSession)
+                        .with(csrf(mockMvc, libSession))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "bookId", 115,
@@ -544,7 +546,7 @@ class RoleAWeek1AcceptanceTest {
                 .get("loan_id").asLong();
 
         mockMvc.perform(post("/api/circulation/checkin")
-                        .session(libSession)
+                        .with(csrf(mockMvc, libSession))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loanId", loanId,
@@ -564,7 +566,7 @@ class RoleAWeek1AcceptanceTest {
         MockHttpSession adminSession = login("sysadmin", DEFAULT_PWD);
 
         mockMvc.perform(put("/api/admin/accounts/" + a1.getUserId())
-                        .session(adminSession)
+                        .with(csrf(mockMvc, adminSession))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loginName", "a1",
@@ -588,7 +590,7 @@ class RoleAWeek1AcceptanceTest {
         String oversizedCode = "A".repeat(33);
 
         mockMvc.perform(post("/api/admin/majors")
-                        .session(adminSession)
+                        .with(csrf(mockMvc, adminSession))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "code", oversizedCode,
@@ -798,6 +800,7 @@ class RoleAWeek1AcceptanceTest {
 
     private MockHttpSession login(String loginName, String password) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .with(csrf(mockMvc, null))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loginName", loginName,

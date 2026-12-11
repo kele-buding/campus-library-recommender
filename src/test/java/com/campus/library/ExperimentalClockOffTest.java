@@ -1,5 +1,6 @@
 package com.campus.library;
 
+import static com.campus.library.ApiTestSession.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -51,7 +52,7 @@ class ExperimentalClockOffTest {
         mockMvc.perform(get("/api/admin/clock").session(librarian))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error_code").value("EXPERIMENTAL_CLOCK_DISABLED"));
-        mockMvc.perform(put("/api/admin/clock").session(librarian)
+        mockMvc.perform(put("/api/admin/clock").with(csrf(mockMvc, librarian))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"sim_date\":\"2030-03-05\"}"))
                 .andExpect(status().isForbidden())
@@ -63,7 +64,7 @@ class ExperimentalClockOffTest {
         MockHttpSession a4Session = login("a4");
         LocalDate realToday = LocalDate.now(SHANGHAI_ZONE);
         mockMvc.perform(post("/api/circulation/checkout")
-                        .session(a4Session)
+                        .with(csrf(mockMvc, a4Session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "bookId", 115,
@@ -76,6 +77,7 @@ class ExperimentalClockOffTest {
 
     private MockHttpSession login(String loginName) throws Exception {
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
+                        .with(csrf(mockMvc, null))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loginName", loginName,

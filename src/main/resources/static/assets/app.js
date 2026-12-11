@@ -32,13 +32,14 @@
   }
 
   /* ---------------- 错误文案 ----------------
-   * 后端返回 { error_code, message }，message 本身已是中文，优先直接用；
+   * 后端返回 { error_code, message, request_id }，优先使用服务端文案。
    * 这里只补 message 缺失、网络中断、会话失效这几种浏览器端才看得见的情况。 */
   var CODE_TEXT = {
     UNAUTHENTICATED: '登录已失效，请重新登录',
     ACCOUNT_INACTIVE: '账号已停用，请联系管理员',
     INVALID_CREDENTIALS: '账号或密码不正确',
     FORBIDDEN: '当前角色无权执行这个操作',
+    CSRF_INVALID: '页面安全校验失败，请重试',
     ALREADY_BORROWED: '这本书您已借过且尚未归还',
     ALREADY_RESERVED: '您已经预约过这本书了',
     OUT_OF_STOCK: '这本书已没有可借副本',
@@ -56,9 +57,9 @@
 
   function friendlyError(status, data) {
     var code = (data && data.error_code) || '';
-    if (status === 401) { return CODE_TEXT.UNAUTHENTICATED; }
     if (data && data.message) { return data.message; }
     if (CODE_TEXT[code]) { return CODE_TEXT[code]; }
+    if (status === 401) { return CODE_TEXT.UNAUTHENTICATED; }
     if (status >= 500) { return '服务器暂时不可用（HTTP ' + status + '），请稍后重试'; }
     if (status === 403) { return CODE_TEXT.FORBIDDEN; }
     if (status === 404) { return '找不到请求的接口（HTTP 404）'; }
@@ -68,11 +69,26 @@
   /* ---------------- 统一请求封装 ---------------- */
   function api(path, options) {
     options = options || {};
-    var init = { method: options.method || 'GET', credentials: 'same-origin', headers: {} };
+    var init = {
+      method: (options.method || 'GET').toUpperCase(),
+      mode: 'same-origin',
+      credentials: 'same-origin',
+      headers: { 'X-Request-Id': (options.body && options.body.requestId) || newRequestId() }
+    };
     if (options.body !== undefined) {
       init.headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(options.body);
     }
+    if (['GET', 'HEAD', 'OPTIONS'].indexOf(init.method) >= 0) {
+      return sendRequest(path, init);
+    }
+    return api('/api/auth/csrf').then(function (data) {
+      init.headers['X-CSRF-Token'] = data.csrf_token;
+      return sendRequest(path, init);
+    });
+  }
+
+  function sendRequest(path, init) {
     return fetch(path, init).catch(function () {
       /* fetch 本身失败＝根本没连上服务端，此时没有任何响应可解析 */
       var e = new Error('连不上服务器，请确认后端已启动（127.0.0.1:8080）');
@@ -171,8 +187,8 @@
           e.preventDefault();
           api('/api/auth/logout', { method: 'POST' }).then(function () {
             location.href = 'login.html';
-          }, function () {
-            location.href = 'login.html';
+          }, function (err) {
+            toast(err.message, 'err');
           });
         });
       }
@@ -181,6 +197,10 @@
 
   /* ---------------- 各页面逻辑 ---------------- */
   var PAGES = {};
+
+  PAGES.home = function (ctx) {
+    location.replace(homeFor(ctx.role));
+  };
 
   /* 馆藏检索：学生可借出/预约，管理员只读并可进登记页 */
   PAGES.catalog = function (ctx) {

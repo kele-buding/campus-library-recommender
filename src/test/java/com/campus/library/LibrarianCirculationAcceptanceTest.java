@@ -1,5 +1,6 @@
 package com.campus.library;
 
+import static com.campus.library.ApiTestSession.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -154,20 +155,17 @@ class LibrarianCirculationAcceptanceTest {
     }
 
     private void setClock(MockHttpSession session, String date) throws Exception {
-        mockMvc.perform(put("/api/admin/clock").session(session)
+        mockMvc.perform(put("/api/admin/clock").with(csrf(mockMvc, session))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("sim_date", date))))
                 .andExpect(status().isOk());
     }
 
     private ResultActions performPost(MockHttpSession session, String path, Map<String, Object> payload) throws Exception {
-        var request = post(path)
+        return mockMvc.perform(post(path)
+                .with(csrf(mockMvc, session))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(payload));
-        if (session != null) {
-            request.session(session);
-        }
-        return mockMvc.perform(request);
+                .content(objectMapper.writeValueAsString(payload)));
     }
 
     private JsonNode response(ResultActions actions) throws Exception {

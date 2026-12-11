@@ -48,7 +48,7 @@ public class HealthController {
             jdbcTemplate.queryForObject("SELECT 1", Integer.class);
         } catch (Exception ex) {
             dbOk = false;
-            dbError = ex.getMessage();
+            dbError = "数据库连接暂不可用";
         }
 
         DatasetSeedState seedState = dbOk ? datasetSeedStateMapper.selectById((short) 1) : null;

@@ -1,5 +1,6 @@
 package com.campus.library;
 
+import static com.campus.library.ApiTestSession.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -191,13 +192,14 @@ class RoleAWeek2PurchaseRefreshTest {
     }
 
     private ResultActions write(String operation, MockHttpSession session, Map<String, Object> body) throws Exception {
-        return mockMvc.perform(post(CIRCULATION + operation).session(session)
+        return mockMvc.perform(post(CIRCULATION + operation).with(csrf(mockMvc, session))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsBytes(body)));
     }
 
     private MockHttpSession login(String loginName) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .with(csrf(mockMvc, null))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsBytes(Map.of("loginName", loginName, "password", "CampusLib#2026"))))
                 .andExpect(status().isOk())

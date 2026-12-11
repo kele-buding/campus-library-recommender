@@ -1,6 +1,10 @@
 package com.campus.library.controller;
 
 import com.campus.library.dto.LoginRequest;
+import com.campus.library.security.AuthInterceptor;
+import com.campus.library.security.PublicApi;
+import com.campus.library.security.RequireAction;
+import com.campus.library.security.SessionCsrf;
 import com.campus.library.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
@@ -21,31 +25,44 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+    private final SessionCsrf sessionCsrf;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, SessionCsrf sessionCsrf) {
         this.authService = authService;
+        this.sessionCsrf = sessionCsrf;
+    }
+
+    @GetMapping("/csrf")
+    @PublicApi
+    public Map<String, String> csrf(HttpServletRequest request) {
+        return Map.of("csrf_token", sessionCsrf.currentToken(request.getSession()));
     }
 
     @PostMapping("/login")
+    @PublicApi
     public Map<String, Object> login(@Valid @RequestBody LoginRequest req, HttpServletRequest request) {
-        HttpSession session = request.getSession(true);
-        AuthService.AuthContext ctx = authService.login(req.loginName(), req.password(), session);
-        return toSessionView(ctx);
+        AuthService.AuthContext ctx = authService.login(req.loginName(), req.password());
+        HttpSession session = request.getSession();
+        request.changeSessionId();
+        String token = sessionCsrf.rotateToken(session);
+        session.setAttribute(AuthService.SESSION_USER_ID, ctx.actorId());
+
+        Map<String, Object> body = toSessionView(ctx);
+        body.put("csrf_token", token);
+        return body;
     }
 
     @PostMapping("/logout")
+    @PublicApi
     public Map<String, Object> logout(HttpServletRequest request) {
         authService.logout(request.getSession(false));
         return Map.of("status", "ok");
     }
 
     @GetMapping("/me")
+    @RequireAction(AuthService.Action.VIEW_SESSION)
     public Map<String, Object> me(HttpServletRequest request) {
-        AuthService.AuthContext ctx = authService.requireAuthenticated(
-                request.getSession(false),
-                request.getHeader("X-Request-Id")
-        );
-        return toSessionView(ctx);
+        return toSessionView(AuthInterceptor.currentContext(request));
     }
 
     private Map<String, Object> toSessionView(AuthService.AuthContext ctx) {
