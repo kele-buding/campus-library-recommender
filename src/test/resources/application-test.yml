@@ -7,3 +7,6 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration/h2
+app:
+  cloud:
+    monthly-budget-limit: 5
