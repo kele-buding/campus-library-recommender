@@ -1,9 +1,12 @@
 package com.campus.library.security;
 
+import com.campus.library.config.AppProperties;
 import com.campus.library.exception.ApiException;
 import com.campus.library.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.Map;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -27,10 +30,12 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     private final AuthService authService;
     private final SessionCsrf sessionCsrf;
+    private final AppProperties appProperties;
 
-    public AuthInterceptor(AuthService authService, SessionCsrf sessionCsrf) {
+    public AuthInterceptor(AuthService authService, SessionCsrf sessionCsrf, AppProperties appProperties) {
         this.authService = authService;
         this.sessionCsrf = sessionCsrf;
+        this.appProperties = appProperties;
     }
 
     @Override
@@ -44,6 +49,10 @@ public class AuthInterceptor implements HandlerInterceptor {
             requireAction = method.getBeanType().getAnnotation(RequireAction.class);
         }
         if (requireAction == null) {
+            if (method.hasMethodAnnotation(ServiceCallback.class)) {
+                verifyServiceToken(request.getHeader("X-Reminder-Token"));
+                return true;
+            }
             if (!method.hasMethodAnnotation(PublicApi.class)) {
                 throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "无权执行该操作");
             }
@@ -62,6 +71,14 @@ public class AuthInterceptor implements HandlerInterceptor {
         sessionCsrf.verifyWrite(request);
         request.setAttribute(ATTR_AUTH_CONTEXT, ctx);
         return true;
+    }
+
+    private void verifyServiceToken(String presented) {
+        String expected = appProperties.getCloud().getCallbackToken();
+        if (expected == null || expected.isBlank() || presented == null || !MessageDigest.isEqual(
+                expected.getBytes(StandardCharsets.UTF_8), presented.getBytes(StandardCharsets.UTF_8))) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "SERVICE_AUTH_INVALID", "服务回调鉴权失败");
+        }
     }
 
     public static AuthService.AuthContext currentContext(HttpServletRequest request) {

@@ -15,12 +15,20 @@ spring:
     default: h2
   jackson:
     time-zone: Asia/Shanghai
+  servlet:
+    multipart:
+      max-file-size: ${HUAWEI_OBS_MAX_REQUEST_SIZE:11MB}
+      max-request-size: ${HUAWEI_OBS_MAX_REQUEST_SIZE:11MB}
 
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
   global-config:
     banner: false
+
+logging:
+  level:
+    com.obs: "OFF"
 
 app:
   experimental-clock-enabled: ${ENABLE_EXPERIMENTAL_CLOCK:true}
@@ -31,3 +39,20 @@ app:
     mock-mode: ${HUAWEI_CLOUD_MOCK:true}
     region: ${HUAWEI_CLOUD_REGION:cn-north-4}
     monthly-budget-limit: ${CLOUD_MONTHLY_BUDGET_LIMIT:5000}
+    callback-token: ${CLOUD_CALLBACK_TOKEN:}
+    function-graph:
+      project-id: ${HUAWEI_FG_PROJECT_ID:}
+      access-key: ${HUAWEI_FG_AK:}
+      secret-key: ${HUAWEI_FG_SK:}
+      security-token: ${HUAWEI_FG_SECURITY_TOKEN:}
+      purchase-urn: ${HUAWEI_FG_PURCHASE_URN:}
+      remind-urn: ${HUAWEI_FG_REMIND_URN:}
+    obs:
+      enabled: ${HUAWEI_OBS_ENABLED:false}
+      endpoint: ${HUAWEI_OBS_ENDPOINT:}
+      bucket: ${HUAWEI_OBS_BUCKET:}
+      access-key: ${HUAWEI_CLOUD_AK:}
+      secret-key: ${HUAWEI_CLOUD_SK:}
+      security-token: ${HUAWEI_CLOUD_SECURITY_TOKEN:}
+      max-cover-size: ${HUAWEI_OBS_MAX_COVER_SIZE:2MB}
+      max-attachment-size: ${HUAWEI_OBS_MAX_ATTACHMENT_SIZE:10MB}

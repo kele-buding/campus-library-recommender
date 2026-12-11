@@ -57,6 +57,9 @@ class ExperimentalClockOffTest {
                         .content("{\"sim_date\":\"2030-03-05\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.error_code").value("EXPERIMENTAL_CLOCK_DISABLED"));
+        mockMvc.perform(post("/api/admin/reminders/trigger").with(csrf(mockMvc, librarian)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error_code").value("EXPERIMENTAL_CLOCK_DISABLED"));
     }
 
     @Test

@@ -49,6 +49,7 @@ public class AuthService {
         VIEW_SESSION,
         CATALOG_QUERY,
         BOOK_REGISTER,
+        MANAGE_BOOK_ASSETS,
         CHECKOUT,
         CHECKIN,
         RESERVE,
@@ -75,6 +76,7 @@ public class AuthService {
         ROLE_WHITELIST.put(Action.VIEW_SESSION, VALID_ROLES);
         ROLE_WHITELIST.put(Action.CATALOG_QUERY, Set.of(Account.ROLE_STUDENT, Account.ROLE_LIBRARIAN));
         ROLE_WHITELIST.put(Action.BOOK_REGISTER, Set.of(Account.ROLE_LIBRARIAN));
+        ROLE_WHITELIST.put(Action.MANAGE_BOOK_ASSETS, Set.of(Account.ROLE_LIBRARIAN));
         ROLE_WHITELIST.put(Action.CHECKOUT, Set.of(Account.ROLE_STUDENT, Account.ROLE_LIBRARIAN));
         ROLE_WHITELIST.put(Action.CHECKIN, Set.of(Account.ROLE_STUDENT, Account.ROLE_LIBRARIAN));
         ROLE_WHITELIST.put(Action.RESERVE, Set.of(Account.ROLE_STUDENT));

@@ -94,6 +94,10 @@ mvn '-Dtest=SeedDatasetServiceTest#init01_seedIsIdempotentAndMatchesChapter13' \
 | `POST` | `/api/auth/logout` | 持会话的客户端 | 退出并注销会话 |
 | `GET` | `/api/books` | 学生、图书馆管理员 | 馆藏检索：`keyword`/`category`/`page`/`size`（默认 20、上限 50） |
 | `POST` | `/api/books` | 图书馆管理员 | 新书登记，初始可借量等于馆藏总数、`version=1` |
+| `POST` | `/api/books/{bookId}/assets` | 图书馆管理员 | 上传封面或附件到 OBS，返回素材元数据与 `asset_id` |
+| `GET` | `/api/books/{bookId}/assets` | 学生、图书馆管理员 | 列出该书目的封面和附件元数据 |
+| `GET` | `/api/books/{bookId}/assets/{assetId}/access` | 学生、图书馆管理员 | 获取私有对象的 300 秒 GET 临时链接和过期时间 |
+| `DELETE` | `/api/books/{bookId}/assets/{assetId}` | 图书馆管理员 | 删除私有对象和对应元数据，成功返回 `204` |
 | `GET` | `/api/analysis/ranking` | 图书馆管理员 | 借阅榜 Top 10（次数降序、`book_id` 升序） |
 | `GET` | `/api/analysis/major-recommendation` | 学生 | 按本人专业推荐，排除本人在借 |
 | `GET` | `/api/recommendations/similar` | 学生 | 相似借阅推荐，返回 `snapshot_id`、`expires_at` 与证据 |
@@ -129,10 +133,59 @@ mvn '-Dtest=SeedDatasetServiceTest#init01_seedIsIdempotentAndMatchesChapter13' \
 
 ### 流通后的采购建议刷新（A-W2-1）
 
-借出、归还、预约和取消成功提交后，后台按书目 ID 和已提交版本调用 `PurchaseSuggestionRefresher`。角色 B 的 DU-06 服务注册为该接口的 Spring Bean 后即可接收刷新请求。云调用超时应抛出 `TimeoutException`，后台将 `timeout` 记录到 `purchase_refresh` 审计，流通结果仍然有效。
+借出、归还、预约和取消成功提交后，后台按当前书目版本计算采购建议。采购页刷新也会请求缺少结果的版本。云调用最多等待 2 秒，失败后页面显示「暂不可用」。流通结果仍然有效，迟到的旧版本结果会丢弃。
 
-### 封面访问扩展点
+### FunctionGraph（DU-06 / DU-07）
 
-馆藏接口返回 `cover_url`、`cover_placeholder`、`cover_status`。当前尚未接入华为云 OBS，
-统一返回占位标识；角色 B 完成 `DU-09` 后实现 `com.campus.library.service.AssetUrlSigner`
-并注册为 Spring Bean 即可自动生效，无需改动馆藏代码。
+默认 `HUAWEI_CLOUD_MOCK=true`。启动并装载演示数据后，可以用采购员查看 115 号书的建议量，使用学生账号借出及归还，分别刷新采购页核对 **2 → 3 → 2**。图书馆管理员可在「演示控制台」设置业务日为 `2026-11-20` 并手动触发提醒。重复触发会复用同一借阅的提醒记录。学生页以服务端业务日期计算逾期和将到期状态，恢复真实日期后继续正常高亮。
+
+本地测试运行 `mvn test` 与 `python3 -B -m unittest discover -s cloud/functiongraph -v`。使用部署包可直接运行 `java -jar campus-library.jar --seed`。如需持久化使用 PostgreSQL，先配置 `SPRING_PROFILES_ACTIVE=postgres` 和 PostgreSQL 连接参数。
+
+真实部署使用同一份 Python 源码创建采购和提醒两个 FunctionGraph **事件函数**。可将 `cloud/functiongraph/index.py` 压缩到 ZIP 根目录，也可直接使用部署包内的 `functiongraph.zip`，两个入口均为 `index.handler`。后端配置 `HUAWEI_CLOUD_MOCK=false`、`HUAWEI_CLOUD_REGION`、`HUAWEI_FG_PROJECT_ID`、两个函数的 URN 和具有同步调用权限的 `HUAWEI_FG_AK` / `HUAWEI_FG_SK`。临时凭据还需配置 `HUAWEI_FG_SECURITY_TOKEN`。 [同步执行函数](https://support.huaweicloud.com/api-functiongraph/functiongraph_06_0125.html)
+
+提醒函数环境变量设置 `REMINDER_CALLBACK_BASE_URL` 为云端可访问的应用 HTTPS 基地址。提醒函数和应用均设置同一随机值 `CLOUD_CALLBACK_TOKEN`，HTTPS 入口允许访问 `/api/internal/reminders/candidates` 与 `/api/internal/reminders/marks`。先核对手动触发，再给提醒函数配置定时触发器，表达式为 `CRON_TZ=Asia/Shanghai 0 10 0 * * *`。 [FunctionGraph 定时触发器](https://support.huaweicloud.com/intl/en-us/usermanual-functiongraph/functiongraph_01_0207.html)
+
+应用使用数据库记录当月云调用数，并按 `CLOUD_MONTHLY_BUDGET_LIMIT` 限制新的调用。云定时触发先由 FunctionGraph 执行，应用在候选查询时计入额度并拒绝额度外的请求。验证结束或账户余量不足时可在 FunctionGraph 控制台暂停定时触发器。
+
+### 华为云 OBS（DU-09）
+
+1. 在华为云 OBS 控制台选择私有桶，记录桶名和区域 Endpoint。以华北-北京四为例，填 `https://obs.cn-north-4.myhuaweicloud.com`。Bucket 单独填写纯桶名，桶名不含英文句点。验收可使用未开启多版本的测试桶。 [创建桶指南](https://support.huaweicloud.com/usermanual-obs/zh-cn_topic_0045829088.html)
+2. 为专用 IAM 用户开启编程访问。使用新版 IAM 身份策略时，将授予资源设为 `obs:*:*:object:<桶名>/private/books/*`，动作设为 `obs:object:putObject`、`obs:object:getObject`、`obs:object:deleteObject`，再为该用户创建访问密钥。 [OBS 身份策略](https://support.huaweicloud.com/usermanual-obs/obs_03_0154.html) · [访问密钥指南](https://support.huaweicloud.com/api-obs/obs_04_0116.html)
+3. 通过环境变量设置以下配置。本机也可以把这些键值写入已被 Git 忽略的 `.env.local`，将文件权限设为 `600`，再按下方命令让 Spring 加载。永久访问密钥留空安全令牌，临时访问密钥填入对应令牌。
+
+```dotenv
+HUAWEI_OBS_ENABLED=true
+HUAWEI_OBS_ENDPOINT=https://obs.cn-north-4.myhuaweicloud.com
+HUAWEI_OBS_BUCKET=
+HUAWEI_CLOUD_AK=
+HUAWEI_CLOUD_SK=
+HUAWEI_CLOUD_SECURITY_TOKEN=
+```
+
+```bash
+SPRING_CONFIG_IMPORT='optional:file:.env.local[.properties]' \
+  mvn spring-boot:run -Dspring-boot.run.arguments=--seed
+```
+
+上传使用 `multipart/form-data`，表单字段为 `file` 和 `kind`。封面用 `kind=cover`，支持 PNG、JPEG，默认上限 2 MiB。附件用 `kind=attachment`，支持 PDF，默认上限 10 MiB。服务端按文件头判断类型。上传及删除使用图书馆管理员会话和 `X-CSRF-Token`。可用 `HUAWEI_OBS_MAX_COVER_SIZE`、`HUAWEI_OBS_MAX_ATTACHMENT_SIZE`、`HUAWEI_OBS_MAX_REQUEST_SIZE` 设置大小，HTTP 表单请求上限需要容纳文件与表单开销。
+
+封面上传成功即更新馆藏当前封面。之前上传的封面仍可从素材列表访问或删除。删除当前封面后会显示占位图。馆藏继续返回 `cover_url`、`cover_placeholder`、`cover_status`。学生和管理员可通过对应书目、素材编号获取临时地址。到期后重新请求即可签发新地址。
+
+新书登记可同时上传选填文件。书目登记后若有文件上传失败，可重试该文件。已有书目可从馆藏列表的「文件」入口访问或管理。
+
+`--seed` 会写入演示素材元数据。启用 OBS 后，在未开启多版本的演示桶使用 `--seed-obs-demo`，可生成并上传 101–115 号书的演示封面和 101 号书的示例 PDF。重复运行会保留桶中已有的同键对象。首次部署可一次执行这两个选项。
+
+```bash
+SPRING_CONFIG_IMPORT='optional:file:.env.local[.properties]' \
+  mvn spring-boot:run '-Dspring-boot.run.arguments=--seed --seed-obs-demo'
+```
+
+未部署的种子封面显示占位图。浏览器直接打开 OBS 默认域名中的链接时，OBS 会按下载处理文件。 [OBS 对象预览规则](https://support.huaweicloud.com/obs_faq/obs_03_0087.html)
+
+本地回归运行 `mvn test`。真实桶验收使用项目 API 上传、读取和删除临时测试对象。若需完整验证旧链接过期后拒绝访问、重新签发后恢复，可额外设置 `RUN_OBS_CLOUD_EXPIRY_TEST=true`，约需等待 5 分钟。
+
+```bash
+RUN_OBS_CLOUD_TEST=true \
+  SPRING_CONFIG_IMPORT='optional:file:.env.local[.properties]' \
+  mvn -Dtest=ObsCloudAcceptanceTest test
+```

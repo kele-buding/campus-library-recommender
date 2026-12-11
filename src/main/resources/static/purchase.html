@@ -16,7 +16,10 @@
   <h1>采购建议</h1>
   <p class="sub">由云端函数按"有效预约人数 − 当前可借"计算，未返回前不显示数量。</p>
   <div class="card">
-    <div id="status" style="margin-bottom:12px">云端建议状态：<span class="badge off">读取中…</span></div>
+    <div class="row" style="margin-bottom:12px">
+      <div id="status" role="status">云端建议状态：<span class="badge off">读取中…</span></div>
+      <button type="button" class="sm" id="refresh-purchase">刷新建议</button>
+    </div>
     <div id="list"><div class="empty">加载中…</div></div>
   </div>
 </main>

@@ -66,6 +66,20 @@ public interface LoanMapper extends BaseMapper<Loan> {
     @Options(flushCache = Options.FlushCachePolicy.TRUE)
     Loan selectByIdForUpdate(@Param("loanId") Long loanId);
 
+    @Select("SELECT loan_id, due_on FROM loan WHERE returned_on IS NULL ORDER BY loan_id")
+    List<Loan> selectReminderCandidates();
+
+    @Select("""
+            <script>
+            SELECT loan_id, due_on, returned_on FROM loan WHERE loan_id IN
+            <foreach collection="loanIds" item="loanId" open="(" separator="," close=")">
+                #{loanId}
+            </foreach>
+            ORDER BY loan_id FOR UPDATE
+            </script>
+            """)
+    List<Loan> selectReminderLoansForUpdate(@Param("loanIds") List<Long> loanIds);
+
     /**
      * 原子条件归还：仅当 returned_on IS NULL 时更新，从数据库层彻底防止并发重复归还。
      */

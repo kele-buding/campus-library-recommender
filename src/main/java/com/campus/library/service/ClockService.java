@@ -28,7 +28,16 @@ public class ClockService {
     }
 
     public ClockSnapshot readClock() {
-        ClockSetting setting = clockSettingMapper.selectById(SINGLETON_ID);
+        return snapshotOf(clockSettingMapper.selectById(SINGLETON_ID));
+    }
+
+    /** 在回写事务结束前阻止模拟日期切换。 */
+    ClockSnapshot lockClock() {
+        clockSettingMapper.ensureSingleton();
+        return snapshotOf(clockSettingMapper.selectSingletonForUpdate());
+    }
+
+    private ClockSnapshot snapshotOf(ClockSetting setting) {
         LocalDate simDate = setting == null ? null : setting.getSimDate();
         LocalDate today = appProperties.isExperimentalClockEnabled() && simDate != null
                 ? simDate : LocalDate.now(SHANGHAI);

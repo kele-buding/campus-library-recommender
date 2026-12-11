@@ -35,10 +35,8 @@
 
   <div class="card">
     <h2>手动触发到期提醒</h2>
-    <div class="note">
-      后端尚未提供该操作的 HTTP 接口（DU-08 的提醒函数只落了实体与表结构，没有 Controller），
-      本区暂时不提供触发按钮，等接口上线后再补。
-    </div>
+    <button type="button" class="primary" id="trigger-reminders">触发到期提醒</button>
+    <p class="hint" id="reminder-result" role="status"></p>
   </div>
 </main>
 <div id="toast"></div>

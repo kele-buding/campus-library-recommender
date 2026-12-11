@@ -68,6 +68,7 @@ public class AppProperties {
         private boolean mockMode = true;
         private String region = "cn-north-4";
         private int monthlyBudgetLimit = 5000;
+        private String callbackToken = "";
 
         public boolean isMockMode() {
             return mockMode;
@@ -91,6 +92,14 @@ public class AppProperties {
 
         public void setMonthlyBudgetLimit(int monthlyBudgetLimit) {
             this.monthlyBudgetLimit = monthlyBudgetLimit;
+        }
+
+        public String getCallbackToken() {
+            return callbackToken;
+        }
+
+        public void setCallbackToken(String callbackToken) {
+            this.callbackToken = callbackToken;
         }
     }
 }
