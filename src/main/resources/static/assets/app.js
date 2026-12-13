@@ -32,13 +32,14 @@
   }
 
   /* ---------------- 错误文案 ----------------
-   * 后端返回 { error_code, message }，message 本身已是中文，优先直接用；
+   * 后端返回 { error_code, message, request_id }，优先使用服务端文案。
    * 这里只补 message 缺失、网络中断、会话失效这几种浏览器端才看得见的情况。 */
   var CODE_TEXT = {
     UNAUTHENTICATED: '登录已失效，请重新登录',
     ACCOUNT_INACTIVE: '账号已停用，请联系管理员',
     INVALID_CREDENTIALS: '账号或密码不正确',
     FORBIDDEN: '当前角色无权执行这个操作',
+    CSRF_INVALID: '页面安全校验失败，请重试',
     ALREADY_BORROWED: '这本书您已借过且尚未归还',
     ALREADY_RESERVED: '您已经预约过这本书了',
     OUT_OF_STOCK: '这本书已没有可借副本',
@@ -56,9 +57,9 @@
 
   function friendlyError(status, data) {
     var code = (data && data.error_code) || '';
-    if (status === 401) { return CODE_TEXT.UNAUTHENTICATED; }
     if (data && data.message) { return data.message; }
     if (CODE_TEXT[code]) { return CODE_TEXT[code]; }
+    if (status === 401) { return CODE_TEXT.UNAUTHENTICATED; }
     if (status >= 500) { return '服务器暂时不可用（HTTP ' + status + '），请稍后重试'; }
     if (status === 403) { return CODE_TEXT.FORBIDDEN; }
     if (status === 404) { return '找不到请求的接口（HTTP 404）'; }
@@ -68,11 +69,28 @@
   /* ---------------- 统一请求封装 ---------------- */
   function api(path, options) {
     options = options || {};
-    var init = { method: options.method || 'GET', credentials: 'same-origin', headers: {} };
-    if (options.body !== undefined) {
+    var init = {
+      method: (options.method || 'GET').toUpperCase(),
+      mode: 'same-origin',
+      credentials: 'same-origin',
+      headers: { 'X-Request-Id': (options.body && options.body.requestId) || newRequestId() }
+    };
+    if (options.body instanceof FormData) {
+      init.body = options.body;
+    } else if (options.body !== undefined) {
       init.headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(options.body);
     }
+    if (['GET', 'HEAD', 'OPTIONS'].indexOf(init.method) >= 0) {
+      return sendRequest(path, init);
+    }
+    return api('/api/auth/csrf').then(function (data) {
+      init.headers['X-CSRF-Token'] = data.csrf_token;
+      return sendRequest(path, init);
+    });
+  }
+
+  function sendRequest(path, init) {
     return fetch(path, init).catch(function () {
       /* fetch 本身失败＝根本没连上服务端，此时没有任何响应可解析 */
       var e = new Error('连不上服务器，请确认后端已启动（127.0.0.1:8080）');
@@ -116,6 +134,22 @@
       if (Array.isArray(res[keys[i]])) { return res[keys[i]]; }
     }
     return [];
+  }
+
+  var BOOK_FILE_TYPES = {
+    cover: { label: '封面', formats: 'PNG、JPEG', accept: 'image/png,image/jpeg,.png,.jpg,.jpeg' },
+    attachment: { label: '附件', formats: 'PDF', accept: 'application/pdf,.pdf' }
+  };
+
+  function bookAssetsPath(bookId) {
+    return '/api/books/' + encodeURIComponent(bookId) + '/assets';
+  }
+
+  function uploadBookFile(bookId, kind, file) {
+    var form = new FormData();
+    form.append('kind', kind);
+    form.append('file', file);
+    return api(bookAssetsPath(bookId), { method: 'POST', body: form });
   }
 
   var toastTimer = null;
@@ -171,8 +205,8 @@
           e.preventDefault();
           api('/api/auth/logout', { method: 'POST' }).then(function () {
             location.href = 'login.html';
-          }, function () {
-            location.href = 'login.html';
+          }, function (err) {
+            toast(err.message, 'err');
           });
         });
       }
@@ -182,9 +216,26 @@
   /* ---------------- 各页面逻辑 ---------------- */
   var PAGES = {};
 
-  /* 馆藏检索：学生可借出/预约，管理员只读并可进登记页 */
+  PAGES.home = function (ctx) {
+    location.replace(homeFor(ctx.role));
+  };
+
+  /* 馆藏检索与图书文件 */
   PAGES.catalog = function (ctx) {
-    var state = { keyword: '', category: '', items: [], reserved: {}, ready: true };
+    var keywordInput = document.getElementById('kw');
+    keywordInput.value = new URLSearchParams(location.search).get('keyword') || '';
+    var state = { keyword: keywordInput.value.trim(), category: '', items: [], reserved: {}, ready: true };
+    var assetDialog = document.getElementById('asset-dialog');
+    var assetList = document.getElementById('asset-list');
+    var assetEditor = document.getElementById('asset-editor');
+    var assetForm = document.getElementById('asset-upload');
+    var assetKind = document.getElementById('asset-kind');
+    var assetFile = document.getElementById('asset-file');
+    var assetUploadButton = document.getElementById('asset-upload-button');
+    var assetFeedback = document.getElementById('asset-feedback');
+    var canManageAssets = ctx.role === 'librarian';
+    var selectedBook = null;
+    assetEditor.hidden = !canManageAssets;
 
     function loadReservations() {
       if (ctx.role !== 'student') { return Promise.resolve(); }
@@ -239,7 +290,7 @@
       var rows = state.items.map(function (b) {
         var avail = b.available_count === undefined ? b.availableCount : b.available_count;
         var canBorrow = avail > 0;
-        var actions = '';
+        var actions = '<button type="button" class="sm act-assets" data-id="' + esc(b.book_id) + '">文件</button> ';
         if (ctx.role === 'student') {
           actions += canBorrow
             ? '<button class="sm primary act-borrow" data-id="' + b.book_id + '">借出</button> '
@@ -249,12 +300,10 @@
             : '<button class="sm act-reserve" data-id="' + b.book_id + '" data-active="true">预约</button>';
         }
         var total = (b.total_count === undefined || b.total_count === null) ? '—' : b.total_count;
-        /* 角色 C 返回 cover_url（临时签名链接）与 cover_placeholder；
-         * 签名过期时浏览器取图会失败，这里回落到占位样式。 */
-        var cover = b.cover_url
-          ? '<img class="cover-sm" src="' + esc(b.cover_url) + '" alt="" ' +
-            'onerror="this.classList.add(\'cover-none\');this.removeAttribute(\'src\');">'
-          : '<span class="cover-sm cover-none">无封面</span>';
+        var cover = '<span class="cover-sm">无封面' + (b.cover_url
+          ? '<img src="' + esc(b.cover_url) + '" alt="" referrerpolicy="no-referrer" loading="lazy" decoding="async" ' +
+            'onload="this.classList.add(\'cover-loaded\');">'
+          : '') + '</span>';
         return '<tr>' +
           '<td>' + esc(b.book_id) + '</td>' +
           '<td>' + cover + '</td>' +
@@ -276,7 +325,146 @@
       host.querySelectorAll('.act-reserve').forEach(function (btn) {
         btn.addEventListener('click', function () { reserve(btn); });
       });
+      host.querySelectorAll('.act-assets').forEach(function (btn) {
+        btn.addEventListener('click', function () { openAssets(btn.dataset.id); });
+      });
     }
+
+    function setAssetFeedback(text, isError) {
+      assetFeedback.textContent = text;
+      assetFeedback.classList.toggle('error', isError);
+    }
+
+    function updateAssetChooser() {
+      var type = BOOK_FILE_TYPES[assetKind.value];
+      assetFile.value = '';
+      assetFile.accept = type.accept;
+      assetForm.querySelector('label[for="asset-file"]').textContent = '文件（' + type.formats + '）';
+    }
+
+    function openAssets(bookId) {
+      var item = state.items.find(function (candidate) { return String(candidate.book_id) === bookId; });
+      selectedBook = { id: bookId, request: 0 };
+      document.getElementById('asset-title').textContent = item ? item.title + ' · 文件' : '图书文件';
+      assetForm.reset();
+      assetUploadButton.textContent = '上传';
+      assetUploadButton.disabled = false;
+      assetKind.disabled = false;
+      assetFile.disabled = false;
+      updateAssetChooser();
+      setAssetFeedback('', false);
+      assetList.innerHTML = '<div class="empty">加载中…</div>';
+      assetDialog.showModal();
+      loadAssets(selectedBook);
+    }
+
+    function loadAssets(book) {
+      var request = ++book.request;
+      return api(bookAssetsPath(book.id)).then(function (res) {
+        if (book !== selectedBook || request !== book.request) { return; }
+        var items = pickList(res);
+        if (!items.length) {
+          assetList.innerHTML = '<div class="empty">暂无封面和附件。</div>';
+          return;
+        }
+        assetList.innerHTML = '<table><thead><tr><th>文件名</th><th>类型</th><th>操作</th></tr></thead><tbody>' +
+          items.map(function (item) {
+            var type = BOOK_FILE_TYPES[item.kind];
+            var label = item.current_cover ? '当前封面' : (type ? type.label : '文件');
+            return '<tr data-id="' + esc(item.asset_id) + '"><td>' + esc(item.original_name) + '</td><td>' +
+              esc(label) + '</td><td><button type="button" class="sm act-asset-access">获取链接</button> ' +
+              (canManageAssets ? '<button type="button" class="sm act-asset-delete">删除</button> ' : '') +
+              '<span class="asset-link"></span></td></tr>';
+          }).join('') + '</tbody></table>';
+      }).catch(function (err) {
+        if (book !== selectedBook || request !== book.request) { return; }
+        assetList.innerHTML = '<button type="button" class="sm act-asset-retry">重新加载</button>';
+        setAssetFeedback(err.message, true);
+      });
+    }
+
+    assetDialog.addEventListener('close', function () { selectedBook = null; });
+    assetKind.addEventListener('change', updateAssetChooser);
+
+    assetList.addEventListener('click', async function (event) {
+      var button = event.target.closest('button');
+      var book = selectedBook;
+      if (!button || !book) { return; }
+      if (button.classList.contains('act-asset-retry')) {
+        setAssetFeedback('', false);
+        await loadAssets(book);
+        return;
+      }
+      var row = button.closest('tr');
+      var path = bookAssetsPath(book.id) + '/' + encodeURIComponent(row.dataset.id);
+      var deleting = button.classList.contains('act-asset-delete');
+      if (deleting && !window.confirm('删除文件“' + row.cells[0].textContent + '”？')) { return; }
+      var saved = lock(button, deleting ? '删除中…' : '签发中…');
+      setAssetFeedback('', false);
+      try {
+        if (deleting) {
+          await api(path, { method: 'DELETE' });
+          if (book === selectedBook) {
+            setAssetFeedback('文件已删除', false);
+          }
+          if (selectedBook && selectedBook.id === book.id) { await loadAssets(selectedBook); }
+          await load();
+        } else {
+          var access = await api(path + '/access');
+          if (book !== selectedBook || !row.isConnected) { return; }
+          var url = new URL(access.url);
+          var loopback = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
+          if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback)) {
+            throw new Error('文件链接无效，请重新获取');
+          }
+          var link = document.createElement('a');
+          link.href = url.href;
+          link.target = '_blank';
+          link.rel = 'noopener noreferrer';
+          link.textContent = '打开文件';
+          link.addEventListener('click', function (e) {
+            if (Date.now() >= Date.parse(access.expires_at)) {
+              e.preventDefault();
+              setAssetFeedback('文件链接已过期，请重新获取', true);
+              link.remove();
+            }
+          });
+          row.querySelector('.asset-link').replaceChildren(link);
+        }
+      } catch (err) {
+        if (book === selectedBook) { setAssetFeedback(err.message, true); }
+      } finally {
+        unlock(button, saved);
+      }
+    });
+
+    assetForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      var book = selectedBook;
+      var file = assetFile.files[0];
+      if (!book || !file || !canManageAssets || assetUploadButton.disabled) { return; }
+      var saved = lock(assetUploadButton, '上传中…');
+      assetKind.disabled = true;
+      assetFile.disabled = true;
+      setAssetFeedback('', false);
+      try {
+        await uploadBookFile(book.id, assetKind.value, file);
+        if (book === selectedBook) {
+          assetFile.value = '';
+          setAssetFeedback('文件上传成功', false);
+        }
+        if (selectedBook && selectedBook.id === book.id) { await loadAssets(selectedBook); }
+        await load();
+      } catch (err) {
+        if (book === selectedBook) { setAssetFeedback(err.message, true); }
+      } finally {
+        if (book === selectedBook) {
+          unlock(assetUploadButton, saved);
+          assetKind.disabled = false;
+          assetFile.disabled = false;
+        }
+      }
+    });
 
     function borrow(btn) {
       var bookId = Number(btn.dataset.id);
@@ -313,12 +501,12 @@
 
     document.getElementById('search').addEventListener('submit', function (e) {
       e.preventDefault();
-      state.keyword = document.getElementById('kw').value.trim();
+      state.keyword = keywordInput.value.trim();
       state.category = document.getElementById('cat').value.trim();
       load();
     });
     document.getElementById('reset').addEventListener('click', function () {
-      document.getElementById('kw').value = '';
+      keywordInput.value = '';
       document.getElementById('cat').value = '';
       state.keyword = ''; state.category = '';
       load();
@@ -425,25 +613,6 @@
   /* 我的借阅与预约：学生本人 */
   PAGES['my-loans'] = function (ctx) {
     var titles = {};
-    var simDate = null;          /* 服务端业务日期，用来算"还剩几天" */
-
-    /* 业务日期取自 /health 的 clock.sim_date：
-     * 管理员把模拟日期往前调，这里的剩余天数会立即跟着变。 */
-    function loadClock() {
-      return api('/health').then(function (h) {
-        simDate = (h && h.clock && h.clock.sim_date) || null;
-      }, function () {
-        simDate = null;
-      });
-    }
-
-    function daysLeft(dueOn) {
-      if (!simDate || !dueOn) { return null; }
-      var from = new Date(simDate + 'T00:00:00');
-      var to = new Date(dueOn + 'T00:00:00');
-      if (isNaN(from.getTime()) || isNaN(to.getTime())) { return null; }
-      return Math.round((to - from) / 86400000);
-    }
 
     function loadTitleMap() {
       return api('/api/books?page=1&size=50').then(function (res) {
@@ -457,12 +626,10 @@
     }
 
     function load() {
-      return loadClock().then(function () {
-        return Promise.all([
-          api('/api/circulation/loans'),
-          api('/api/circulation/reservations')
-        ]);
-      }).then(function (out) {
+      return Promise.all([
+        api('/api/circulation/loans'),
+        api('/api/circulation/reservations')
+      ]).then(function (out) {
         renderLoans(out[0] || []);
         renderReservations(out[1] || []);
       }).catch(function (e) {
@@ -484,7 +651,7 @@
 
         /* 到期提醒：即将到期（≤3 天，黄）与已逾期（<0 天，红）必须区分开，
          * 需求 3.4 与表 3 都明确要求两种状态在页面上一眼能分开。 */
-        var delta = returned ? null : daysLeft(l.due_on);
+        var delta = Number.isInteger(l.days_until_due) ? l.days_until_due : null;
         var rowClass = '';
         var statusCell;
         if (returned) {
@@ -629,71 +796,89 @@
     });
   };
 
-  /* 采购建议：采购员（D-W2-1，三态：待同步 / 暂不可用 / 暂无建议）
-   * 后端契约（PurchaseAccessController）：
-   *   { status: "available" | "pending_sync" | "unavailable",
-   *     items: [{ bookId, title, version, suggestedQty, computedAt }] }
-   * 字段是驼峰，且不返回预约人数/可借数量——建议量由云端算好后直接给出。 */
+  /* 采购建议：采购员（D-W2-1，三态：待同步 / 暂不可用 / 暂无建议） */
   PAGES.purchase = function () {
-    api('/api/purchase/suggestions').then(function (res) {
+    var refreshButton = document.getElementById('refresh-purchase');
+    var banner = document.getElementById('status');
+    var host = document.getElementById('list');
+    var nextPoll = null;
+
+    function render(res) {
       var items = pickList(res);
-      var status = (res && res.status) || 'available';
+      var status = (res && res.status) || 'ok';
       var statusMap = {
-        available: ['正常', ''],
         pending_sync: ['待同步', 'warn'],
-        unavailable: ['暂不可用', 'off']
+        unavailable: ['暂不可用', 'off'],
+        error: ['暂不可用', 'off'],
+        ok: ['正常', '']
       };
       var meta = statusMap[status] || [status, 'off'];
-      var banner = document.getElementById('status');
-      if (banner) {
-        banner.innerHTML = '云端建议状态：<span class="badge ' + meta[1] + '">' + esc(meta[0]) + '</span>';
-      }
+      banner.innerHTML = '云端建议状态：<span class="badge ' + meta[1] + '">' + esc(meta[0]) + '</span>';
 
-      var host = document.getElementById('list');
       if (!items.length) {
-        /* 空列表也是合法业务状态，说明原因而不是留一张空白表 */
-        var why = status === 'pending_sync'
-          ? '（云端结果待同步，稍后刷新）'
-          : (status === 'unavailable' ? '（云端暂不可用，已降级为无建议）' : '');
-        host.innerHTML = '<div class="empty">当前没有可显示的采购建议。' + why + '</div>';
+        var emptyText = status === 'ok' ? '暂无采购建议。' : meta[0] + '，请稍后刷新。';
+        host.innerHTML = '<div class="empty">' + esc(emptyText) + '</div>';
         return;
       }
-
       host.innerHTML = '<table><thead><tr>' +
-        '<th class="num">book_id</th><th>书名</th><th class="num">书目版本</th>' +
-        '<th>建议采购量</th><th>计算时间</th>' +
+        '<th class="num">书籍编号</th><th>书名</th><th class="num">预约人数</th>' +
+        '<th class="num">当前可借</th><th>建议采购量</th><th>书目版本</th><th>计算时间（北京时间）</th>' +
         '</tr></thead><tbody>' + items.map(function (b) {
-          var qty = b.suggestedQty;
+          var qty = b.suggested_qty;
           var cell;
-          if (status === 'pending_sync') {
+          if (b.sync_state === 'PENDING' || b.sync_state === 'pending_sync') {
             cell = '<span class="badge warn">待同步</span>';
-          } else if (status === 'unavailable') {
+          } else if (b.sync_state === 'UNAVAILABLE' || b.sync_state === 'unavailable' || qty == null) {
             cell = '<span class="badge off">暂不可用</span>';
-          } else if (qty === 0 || qty === null || qty === undefined) {
-            cell = '<span class="text-muted">暂无建议</span>';
+          } else if (qty === 0) {
+            cell = '<span class="text-muted">暂无采购建议</span>';
           } else {
             cell = '<strong>' + esc(qty) + '</strong> 本';
           }
           return '<tr>' +
-            '<td class="num">' + esc(b.bookId) + '</td>' +
+            '<td class="num">' + esc(b.book_id) + '</td>' +
             '<td>' + esc(b.title) + '</td>' +
-            '<td class="num">' + esc(b.version) + '</td>' +
+            '<td class="num">' + esc(b.reservation_count === undefined ? b.reservations : b.reservation_count) + '</td>' +
+            '<td class="num">' + esc(b.available_count) + '</td>' +
             '<td>' + cell + '</td>' +
-            '<td>' + esc(b.computedAt || '—') + '</td>' +
+            '<td class="num">' + esc(b.version) + '</td>' +
+            '<td>' + (b.computed_at ? esc(new Date(b.computed_at).toLocaleString('zh-CN', {
+              timeZone: 'Asia/Shanghai', hour12: false
+            })) : '—') + '</td>' +
             '</tr>';
         }).join('') + '</tbody></table>';
-    }, function (e) {
-      var host = document.getElementById('list');
-      if (host) { host.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>'; }
-      var banner = document.getElementById('status');
-      if (banner) { banner.innerHTML = '云端建议状态：<span class="badge off">暂不可用</span>'; }
-    });
+    }
+
+    function load(attemptsLeft) {
+      clearTimeout(nextPoll);
+      var saved = lock(refreshButton, '刷新中…');
+      api('/api/purchase/suggestions').then(function (res) {
+        render(res);
+        var stillPending = res.status === 'pending_sync' || pickList(res).some(function (item) {
+          return item.sync_state === 'pending_sync';
+        });
+        if (stillPending && attemptsLeft > 0) {
+          nextPoll = setTimeout(function () { load(attemptsLeft - 1); }, 1000);
+        }
+      }).catch(function (e) {
+        host.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+        banner.innerHTML = '云端建议状态：<span class="badge off">暂不可用</span>';
+      }).finally(function () {
+        unlock(refreshButton, saved);
+      });
+    }
+
+    refreshButton.addEventListener('click', function () { load(8); });
+    load(8);
   };
 
-  /* 演示控制台：图书馆管理员（D-W2-1，模拟日期部分）
+  /* 演示控制台：图书馆管理员（D-W2-1）
    * 接口：GET /api/admin/clock 读当前业务日期；PUT /api/admin/clock 写，
    *       body { sim_date: "YYYY-MM-DD" }，传 null 表示恢复真实日期。 */
   PAGES.demo = function () {
+    var reminderButton = document.getElementById('trigger-reminders');
+    var reminderResult = document.getElementById('reminder-result');
+
     function show(snap) {
       var host = document.getElementById('clock-now');
       if (!host) { return; }
@@ -709,6 +894,10 @@
       return api('/api/admin/clock').then(show, function (e) {
         var host = document.getElementById('clock-now');
         if (host) { host.innerHTML = '读取失败：' + esc(e.message); }
+        if (e.code === 'EXPERIMENTAL_CLOCK_DISABLED') {
+          reminderButton.disabled = true;
+          reminderResult.textContent = e.message;
+        }
       });
     }
 
@@ -741,29 +930,19 @@
         putDate(null, resetBtn, '已恢复真实日期');
       });
     }
-
-    /* 手动触发到期提醒：POST /api/reminders/overdue/run
-     * 返回 { status: "success", acceptedCount: n }，幂等（同日重复触发不新增）。 */
-    var runBtn = document.getElementById('run-reminders');
-    if (runBtn) {
-      runBtn.addEventListener('click', function () {
-        var saved = lock(runBtn, '触发中…');
-        api('/api/reminders/overdue/run', { method: 'POST' }).then(function (r) {
-          unlock(runBtn, saved);
-          var n = (r && r.acceptedCount !== undefined) ? r.acceptedCount : '?';
-          var box = document.getElementById('reminder-result');
-          if (box) {
-            box.innerHTML = '本次写入提醒 <strong>' + esc(n) + '</strong> 条（状态 ' + esc((r && r.status) || '') + '）';
-          }
-          toast('提醒已触发，本次新增 ' + n + ' 条', 'ok');
-        }).catch(function (e) {
-          unlock(runBtn, saved);
-          var box = document.getElementById('reminder-result');
-          if (box) { box.innerHTML = '触发失败：' + esc(e.message); }
-          toast('触发失败：' + e.message, 'err');
-        });
+    reminderButton.addEventListener('click', function () {
+      var saved = lock(reminderButton, '触发中…');
+      reminderResult.textContent = '';
+      api('/api/admin/reminders/trigger', { method: 'POST' }).then(function (result) {
+        reminderResult.textContent = '本次处理 ' + result.accepted_count + ' 条到期提醒。';
+        toast(reminderResult.textContent, 'ok');
+      }).catch(function (e) {
+        reminderResult.textContent = '触发失败：' + e.message;
+        toast(reminderResult.textContent, 'err');
+      }).finally(function () {
+        unlock(reminderButton, saved);
       });
-    }
+    });
 
     load();
   };
@@ -772,39 +951,93 @@
   PAGES['book-new'] = function () {
     var form = document.getElementById('form');
     var btn = document.getElementById('submit');
-    form.addEventListener('submit', function (e) {
+    var fields = document.getElementById('book-fields');
+    var nextBook = document.getElementById('book-new-reset');
+    var result = document.getElementById('result');
+    var resultText = document.getElementById('book-result-text');
+    var resultLink = document.getElementById('book-result-link');
+    var title = document.getElementById('title');
+    var uploads = [
+      { kind: 'cover', input: document.getElementById('book-cover') },
+      { kind: 'attachment', input: document.getElementById('book-attachment') }
+    ];
+    var book = null;
+    var draft = null;
+
+    function resetForm() {
+      book = null;
+      draft = null;
+      form.reset();
+      fields.disabled = false;
+      btn.textContent = '登记';
+      nextBook.hidden = true;
+    }
+
+    nextBook.addEventListener('click', function () {
+      resetForm();
+      title.focus();
+    });
+
+    form.addEventListener('submit', async function (e) {
       e.preventDefault();
-      var title = document.getElementById('title').value.trim();
+      if (btn.disabled) { return; }
+      var bookTitle = title.value.trim();
       var category = document.getElementById('category').value.trim();
       var count = Number(document.getElementById('count').value);
-      if (!title || !category || !(count >= 0)) {
-        toast('书名、分类必填，初始可借数量须为非负数', 'err');
+      if (!book && (!bookTitle || !category || !Number.isInteger(count) || count < 0)) {
+        toast('书名、分类必填，初始可借数量须为非负整数', 'err');
         return;
       }
-      var requestId = newRequestId();
-      var saved = lock(btn, '登记中…');
-      api('/api/books', {
-        method: 'POST',
-        /* 角色 C 的 BookRegisterRequest 只接收 totalCount：初始可借数量由服务端置为
-         * total_count，接口不提供手改可借量的字段（详设 4.2 / 4.7）。 */
-        body: {
-          title: title,
-          category: category,
-          totalCount: count,
-          requestId: requestId
+      btn.disabled = true;
+      btn.textContent = book ? '上传中…' : '登记中…';
+      nextBook.disabled = true;
+      fields.disabled = true;
+      uploads.forEach(function (entry) { entry.input.disabled = true; });
+      try {
+        if (!book) {
+          if (!draft || draft.title !== bookTitle || draft.category !== category || draft.totalCount !== count) {
+            draft = { title: bookTitle, category: category, totalCount: count, requestId: newRequestId() };
+          }
+          book = await api('/api/books', { method: 'POST', body: draft });
         }
-      }).then(function (r) {
-        document.getElementById('result').style.display = 'block';
-        document.getElementById('result').innerHTML =
-          '登记成功：book_id = <b>' + esc(r.book_id) + '</b>，可借 ' + esc(r.available_count) +
-          ' 本，version = ' + esc(r.version);
-        form.reset();
-        unlock(btn, saved);
-      }).catch(function (err) {
-        unlock(btn, saved);
-        document.getElementById('result').style.display = 'none';
+        btn.textContent = '上传中…';
+        var summary = '已登记书目 ' + book.book_id + '，可借 ' + book.available_count + ' 本，版本 ' + book.version + '。';
+        resultLink.href = 'catalog.html?keyword=' + encodeURIComponent(book.title);
+        var failures = [];
+        var uploaded = [];
+        for (var entry of uploads) {
+          var file = entry.input.files[0];
+          if (!file) { continue; }
+          var label = BOOK_FILE_TYPES[entry.kind].label;
+          try {
+            await uploadBookFile(book.book_id, entry.kind, file);
+            entry.input.value = '';
+            uploaded.push(label);
+          } catch (err) {
+            failures.push(label + '上传失败（' + err.message + '）');
+          }
+        }
+        if (uploaded.length) { summary += uploaded.join('、') + '已上传。'; }
+        if (failures.length) {
+          summary += failures.join('。') + '。可重试或从馆藏补传。';
+          btn.textContent = '重试上传';
+          nextBook.hidden = false;
+        } else {
+          resetForm();
+        }
+        resultText.textContent = summary;
+        result.classList.toggle('success', !failures.length);
+        result.hidden = false;
+      } catch (err) {
         toast('登记失败：' + err.message, 'err');
-      });
+        btn.textContent = '登记';
+        fields.disabled = false;
+        result.hidden = true;
+      } finally {
+        btn.disabled = false;
+        nextBook.disabled = false;
+        uploads.forEach(function (entry) { entry.input.disabled = false; });
+      }
     });
   };
 

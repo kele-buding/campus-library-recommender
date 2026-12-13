@@ -1,5 +1,6 @@
 package com.campus.library;
 
+import static com.campus.library.ApiTestSession.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -56,6 +57,7 @@ class ExperimentalClockAcceptanceTest {
     void onlyLibrarianMayReadOrSetExperimentalClock() throws Exception {
         mockMvc.perform(get(CLOCK_URL)).andExpect(status().isUnauthorized());
         mockMvc.perform(put(CLOCK_URL)
+                        .with(csrf(mockMvc, null))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"sim_date\":null}"))
                 .andExpect(status().isUnauthorized());
@@ -121,7 +123,7 @@ class ExperimentalClockAcceptanceTest {
         putDate(librarian, "2030-03-05").andExpect(status().isOk());
 
         JsonNode checkout = responseBody(mockMvc.perform(post("/api/circulation/checkout")
-                        .session(student)
+                        .with(csrf(mockMvc, student))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "bookId", 115, "requestId", UUID.randomUUID().toString()))))
@@ -188,7 +190,7 @@ class ExperimentalClockAcceptanceTest {
 
     private ResultActions checkin(MockHttpSession session, long loanId) throws Exception {
         return mockMvc.perform(post("/api/circulation/checkin")
-                .session(session)
+                .with(csrf(mockMvc, session))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of(
                         "loanId", loanId, "requestId", UUID.randomUUID().toString()))));
@@ -199,7 +201,7 @@ class ExperimentalClockAcceptanceTest {
     }
 
     private ResultActions putClock(MockHttpSession session, String payload) throws Exception {
-        return mockMvc.perform(put(CLOCK_URL).session(session)
+        return mockMvc.perform(put(CLOCK_URL).with(csrf(mockMvc, session))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(payload));
     }
@@ -210,6 +212,7 @@ class ExperimentalClockAcceptanceTest {
 
     private MockHttpSession login(String loginName) throws Exception {
         return (MockHttpSession) mockMvc.perform(post("/api/auth/login")
+                        .with(csrf(mockMvc, null))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loginName", loginName, "password", "CampusLib#2026"))))

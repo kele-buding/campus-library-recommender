@@ -16,6 +16,7 @@ import com.campus.library.mapper.ReservationMapper;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -354,8 +355,8 @@ public class CirculationService {
                 .stream()
                 .map(loan -> {
                     boolean active = loan.getReturnedOn() == null;
-                    long delta = java.time.temporal.ChronoUnit.DAYS.between(today, loan.getDueOn());
-                    boolean highlight = active && delta <= 3;
+                    long delta = ChronoUnit.DAYS.between(today, loan.getDueOn());
+                    boolean highlight = active && delta <= ReminderService.REMINDER_WINDOW_DAYS;
                     Map<String, Object> item = new LinkedHashMap<>();
                     item.put("loan_id", loan.getLoanId());
                     item.put("student_id", loan.getStudentId());
@@ -363,6 +364,7 @@ public class CirculationService {
                     item.put("borrowed_on", loan.getBorrowedOn().toString());
                     item.put("due_on", loan.getDueOn().toString());
                     item.put("returned_on", loan.getReturnedOn() != null ? loan.getReturnedOn().toString() : null);
+                    item.put("days_until_due", active ? delta : null);
                     item.put("highlight", highlight);
                     return item;
                 })

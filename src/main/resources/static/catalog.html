@@ -34,6 +34,27 @@
   </div>
 
   <div class="card" id="list"><div class="empty">加载中…</div></div>
+  <dialog class="card asset-dialog" id="asset-dialog" aria-labelledby="asset-title">
+    <div class="asset-dialog-heading">
+      <h2 id="asset-title">图书文件</h2>
+      <form method="dialog"><button type="submit">关闭</button></form>
+    </div>
+    <div id="asset-list" aria-live="polite"></div>
+    <div id="asset-editor" hidden>
+      <form id="asset-upload" class="row form-section">
+        <div class="field">
+          <label for="asset-kind">类型</label>
+          <select id="asset-kind"><option value="cover">封面</option><option value="attachment">附件</option></select>
+        </div>
+        <div class="field">
+          <label for="asset-file">文件（PNG、JPEG）</label>
+          <input id="asset-file" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg" required>
+        </div>
+        <button class="primary" type="submit" id="asset-upload-button">上传</button>
+      </form>
+    </div>
+    <p id="asset-feedback" class="asset-feedback" role="status"></p>
+  </dialog>
 </main>
 <div id="toast"></div>
 <script src="assets/app.js"></script>

@@ -1,12 +1,12 @@
 spring:
   datasource:
-    url: jdbc:h2:mem:campus_library_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
+    url: jdbc:h2:mem:${test.database-name:campus_library_test};MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
     driver-class-name: org.h2.Driver
+    hikari:
+      # 多个 Spring 测试上下文共用验收库，按需建连，保留 10 并发的容量。
+      minimum-idle: 0
     username: sa
     password: ""
   flyway:
     enabled: true
     locations: classpath:db/migration/h2
-app:
-  cloud:
-    monthly-budget-limit: 5

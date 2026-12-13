@@ -18,7 +18,7 @@
 
   <div class="card">
     <form id="form">
-      <div class="row">
+      <fieldset class="row form-fields" id="book-fields">
         <div class="field" style="flex:2">
           <label for="title">书名</label>
           <input id="title" required>
@@ -31,12 +31,25 @@
           <label for="count">初始可借数量</label>
           <input id="count" type="number" min="0" value="1" required>
         </div>
+      </fieldset>
+      <div class="row form-section">
+        <div class="field">
+          <label for="book-cover">封面（PNG、JPEG，可选）</label>
+          <input id="book-cover" type="file" accept="image/png,image/jpeg,.png,.jpg,.jpeg">
+        </div>
+        <div class="field">
+          <label for="book-attachment">附件（PDF，可选）</label>
+          <input id="book-attachment" type="file" accept="application/pdf,.pdf">
+        </div>
       </div>
-      <div style="margin-top:14px">
+      <div class="form-section">
         <button class="primary" id="submit" type="submit">登记</button>
+        <button id="book-new-reset" type="button" hidden>登记下一本</button>
       </div>
     </form>
-    <div class="note" id="result" style="display:none;margin:16px 0 0;border-left-color:#10b981;background:#ecfdf5;color:#047857"></div>
+    <div class="note form-result" id="result" role="status" hidden>
+      <span id="book-result-text"></span> <a id="book-result-link" href="catalog.html">前往馆藏</a>
+    </div>
   </div>
 </main>
 <div id="toast"></div>

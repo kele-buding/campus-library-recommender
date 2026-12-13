@@ -6,15 +6,13 @@ import com.campus.library.entity.DatasetSeedState;
 import com.campus.library.mapper.BookMapper;
 import com.campus.library.mapper.ClockSettingMapper;
 import com.campus.library.mapper.DatasetSeedStateMapper;
-import com.campus.library.service.CloudQuotaService;
+import com.campus.library.service.CloudInvocationBudget;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
-
 
 /**
  * DU-10 运维诊断接口（health_check）。
@@ -22,47 +20,46 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class HealthController {
 
-    private final JdbcTemplate jdbcTemplate;
     private final BookMapper bookMapper;
     private final ClockSettingMapper clockSettingMapper;
     private final DatasetSeedStateMapper datasetSeedStateMapper;
     private final AppProperties appProperties;
-    private final CloudQuotaService cloudQuotaService;
+    private final CloudInvocationBudget budget;
 
     public HealthController(
-            JdbcTemplate jdbcTemplate,
             BookMapper bookMapper,
             ClockSettingMapper clockSettingMapper,
             DatasetSeedStateMapper datasetSeedStateMapper,
             AppProperties appProperties,
-            CloudQuotaService cloudQuotaService
+            CloudInvocationBudget budget
     ) {
-        this.jdbcTemplate = jdbcTemplate;
         this.bookMapper = bookMapper;
         this.clockSettingMapper = clockSettingMapper;
         this.datasetSeedStateMapper = datasetSeedStateMapper;
         this.appProperties = appProperties;
-        this.cloudQuotaService = cloudQuotaService;
+        this.budget = budget;
     }
 
     @GetMapping("/health")
     public ResponseEntity<Map<String, Object>> health() {
-        boolean dbOk = true;
-        String dbError = null;
+        CloudInvocationBudget.QuotaStatus quota;
+        DatasetSeedState seedState;
+        ClockSetting clock;
+        long bookCount;
         try {
-            jdbcTemplate.queryForObject("SELECT 1", Integer.class);
+            seedState = datasetSeedStateMapper.selectById((short) 1);
+            clock = clockSettingMapper.selectById((short) 1);
+            bookCount = bookMapper.selectCount(null);
+            quota = budget.getStatus();
         } catch (Exception ex) {
-            dbOk = false;
-            dbError = ex.getMessage();
+            // 诊断接口不向匿名请求暴露数据库连接信息。
+            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of(
+                    "status", "degraded", "database", Map.of("ok", false, "error", "数据库连接暂不可用")));
         }
 
-        DatasetSeedState seedState = dbOk ? datasetSeedStateMapper.selectById((short) 1) : null;
-        ClockSetting clock = dbOk ? clockSettingMapper.selectById((short) 1) : null;
-        long bookCount = dbOk ? bookMapper.selectCount(null) : 0L;
-
         Map<String, Object> dbInfo = new LinkedHashMap<>();
-        dbInfo.put("ok", dbOk);
-        dbInfo.put("error", dbError);
+        dbInfo.put("ok", true);
+        dbInfo.put("error", null);
 
         Map<String, Object> datasetInfo = new LinkedHashMap<>();
         datasetInfo.put("seeded", seedState != null);
@@ -78,20 +75,18 @@ public class HealthController {
         cloudInfo.put("mock_mode", appProperties.getCloud().isMockMode());
         cloudInfo.put("region", appProperties.getCloud().getRegion());
 
-        CloudQuotaService.QuotaStatus quota = cloudQuotaService.getStatus();
-
         cloudInfo.put("monthly_limit", quota.monthlyLimit());
         cloudInfo.put("used", quota.used());
         cloudInfo.put("remaining", quota.remaining());
         cloudInfo.put("exhausted", quota.exhausted());
 
         Map<String, Object> body = new LinkedHashMap<>();
-        body.put("status", dbOk ? "ok" : "degraded");
+        body.put("status", "ok");
         body.put("database", dbInfo);
         body.put("dataset", datasetInfo);
         body.put("clock", clockInfo);
         body.put("cloud", cloudInfo);
 
-        return ResponseEntity.status(dbOk ? HttpStatus.OK : HttpStatus.SERVICE_UNAVAILABLE).body(body);
+        return ResponseEntity.ok(body);
     }
 }
