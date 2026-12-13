@@ -1,6 +1,6 @@
 # 校园图书借阅行为分析与推荐系统（项目 17）
 
-基于 **Java + Spring Boot 3 + MyBatis-Plus + Flyway + PostgreSQL（本地免安装 H2 兜底）** 构建的校园图书借阅分析与推荐系统后端。
+基于 Java、Spring Boot 3、MyBatis-Plus、Flyway 和 PostgreSQL 的校园图书借阅分析与推荐系统，含 Web 页面与云函数。本地可用 H2 快速启动。
 
 ## 1. 环境要求
 
@@ -8,7 +8,9 @@
 - Apache Maven 3.9+
 - 数据库：
   - **本地快速开发（默认 `h2`）**：零配置，自动在 `./data/campus_library` 创建本地文件库
-  - **目标部署与并发验收（`postgres`）**：通过 `docker compose up -d postgres` 一键启动 PostgreSQL 16
+  - **目标部署与并发验收（`postgres`）**：通过 Docker Compose 启动 PostgreSQL 16
+
+先用 `java -version` 和 `mvn -v` 确认两者都使用 JDK 21。首次在项目根目录执行 `mvn package` 会解析依赖、运行测试并构建可执行 JAR。云函数本地测试及第四周压测脚本使用 Python 3.9+ 标准库。
 
 ## 2. 环境配置
 
@@ -17,16 +19,17 @@
 cp .env.example .env
 ```
 
-此前直接使用 PostgreSQL 的环境请显式设置 `SPRING_PROFILES_ACTIVE=postgres`。未设置时默认连接本地 H2 文件库，两边的数据不会自动迁移。切换到 PostgreSQL 可执行以下命令。
+Compose 会读取根目录的 `.env`，Spring Boot 默认读取进程环境。若修改了数据库参数，需同时导出对应环境变量，或按下方命令显式导入模板。默认连接本地 H2 文件库，两边的数据不会自动迁移。模板的本地演示口令只用于隔离实验环境。切换到 PostgreSQL 可执行以下命令。
 
 ```bash
-docker compose up -d postgres
+docker compose up -d --wait postgres
+export SPRING_CONFIG_IMPORT='optional:file:.env[.properties]'
 export SPRING_PROFILES_ACTIVE=postgres
 ```
 
 ## 3. 启动项目与装载初始化数据（DU-10 / 第 13.1 节样例）
 
-启动时 Flyway 会自动执行建表脚本（`V1__init_schema.sql`）。可通过启动参数装载课程标准初始化数据：
+启动时 Flyway 会按序执行当前数据库尚未应用的迁移（V1–V4）。可通过启动参数装载课程标准初始化数据：
 
 ```bash
 # 启动并自动装载初始化数据（幂等，重复执行不会产生重复数据或库存漂移）
@@ -35,6 +38,8 @@ mvn spring-boot:run -Dspring-boot.run.arguments="--seed"
 # 清空当前演示库并重置为第 13.1 节标准样例（用于 SIM-01 ~ SIM-11 独立对照验证）
 mvn spring-boot:run -Dspring-boot.run.arguments="--seed-reset"
 ```
+
+访问 [登录页](http://127.0.0.1:8080/login.html) 进入系统。部署包可在解压目录执行 `java -jar campus-library.jar --seed`。从源码构建时使用 `java -jar target/campus-library-recommender-0.1.0-SNAPSHOT.jar --seed`。请勿对保留数据的数据库执行 `--seed-reset`。
 
 启动后访问健康检查接口验证运行状态：
 - 健康检查：`http://127.0.0.1:8080/health`
@@ -54,6 +59,8 @@ mvn spring-boot:run -Dspring-boot.run.arguments="--seed-reset"
 - **对象存储元数据（16 条）**：每本书 1 条私有封面对象，101 号书另含 1 条私有附件对象
 
 ## 4. 运行自动化测试
+
+使用独立终端执行。测试会重置样例，务必避免继承真实库连接参数、云配置和 `SPRING_CONFIG_IMPORT`。
 
 ```bash
 mvn test
@@ -83,6 +90,20 @@ mvn '-Dtest=SeedDatasetServiceTest#init01_seedIsIdempotentAndMatchesChapter13' \
 ```
 
 通过时，Flyway 日志显示 PostgreSQL 16，Maven 汇总显示 1 项测试通过。该用例验证重复装载不会产生重复数据或库存漂移，包含 15 种书、2 个专业，以及 115 号书可借 1 本、有效预约 3 人。每名组员记录提交号、数据库版本和测试结果。
+
+### 第四周抢借与重启验收（A-W4-1 / LOAN-02 / OPS-02）
+
+`mvn -Dtest=RoleAWeek4AcceptanceTest test` 在 H2 测试环境跑三轮。要在上面的 PostgreSQL 专用测试库复测，可把 INIT-01 命令中的 `-Dtest=...` 换成 `-Dtest=RoleAWeek4AcceptanceTest`，保留全部数据库参数。去掉该选项并把 `test` 换成 `package` 可在专用库跑全量回归和打包。
+
+下面的脚本另建一次性 PostgreSQL 16 容器，应用与数据库只监听本机随机端口。请使用本机 Docker 引擎。脚本不连接 Compose 现有库，关闭真实云调用，退出时释放临时容器。首次运行前准备好镜像。
+
+```bash
+docker pull postgres:16-alpine
+mvn package
+python3 -B scripts/verify_last_copy.py target/campus-library-recommender-0.1.0-SNAPSHOT.jar
+```
+
+若使用交付包，可直接执行 `python3 -B scripts/verify_last_copy.py campus-library.jar`。脚本使用 10 个独立学生会话，分两档各抢借 10 轮。每轮 1 笔成功、9 笔库存不足，重放不重复扣减。最后保持在借状态重启应用，重新登录、核对回执和库存并归还。全部检查通过时末行显示 `deadlocks_after=0 PASS`。本机压测只覆盖 HTTP 和数据库。浏览器、真实云及团队交付进度见[第四周核对表](docs/角色A-第4周验收与交付核对.md)。
 
 ## 5. 已实现 REST 接口（第 1—3 周）
 
