@@ -1,5 +1,6 @@
 package com.campus.library;
 
+import static com.campus.library.ApiTestSession.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -7,6 +8,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.campus.library.service.SeedDatasetService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -76,18 +79,21 @@ class RoleCWeek4PerformanceTest {
         assertThat(majorP95).isLessThan(2000L);
         assertThat(similarP95).isLessThan(2000L);
 
-        Integer loanIndex = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.INDEXES "
-                        + "WHERE UPPER(INDEX_NAME) = 'IDX_LOAN_STUDENT_ID'",
-                Integer.class
-        );
-        Integer reservationIndex = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.INDEXES "
-                        + "WHERE UPPER(INDEX_NAME) = 'IDX_RESERVATION_STUDENT_ID'",
-                Integer.class
-        );
-        assertThat(loanIndex).isGreaterThan(0);
-        assertThat(reservationIndex).isGreaterThan(0);
+        try (var connection = jdbcTemplate.getDataSource().getConnection()) {
+            assertThat(hasIndex(connection, "loan", "idx_loan_student_id")).isTrue();
+            assertThat(hasIndex(connection, "reservation", "idx_reservation_student_id")).isTrue();
+        }
+    }
+
+    private boolean hasIndex(Connection connection, String table, String name) throws SQLException {
+        try (var indexes = connection.getMetaData().getIndexInfo(null, connection.getSchema(), table, false, false)) {
+            while (indexes.next()) {
+                if (name.equalsIgnoreCase(indexes.getString("INDEX_NAME"))) {
+                    return true;
+                }
+            }
+            return false;
+        }
     }
 
     /**
@@ -182,6 +188,7 @@ class RoleCWeek4PerformanceTest {
 
     private MockHttpSession login(String loginName) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/auth/login")
+                        .with(csrf(mockMvc, null))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "loginName", loginName,

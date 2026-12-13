@@ -48,6 +48,9 @@ public interface BookMapper extends BaseMapper<Book> {
     @Select("SELECT * FROM book WHERE book_id = #{bookId} FOR UPDATE")
     Book selectByIdForUpdate(@Param("bookId") Long bookId);
 
+    @Update("UPDATE book SET cover_asset_id = #{assetId} WHERE book_id = #{bookId}")
+    void updateCover(@Param("bookId") Long bookId, @Param("assetId") Long assetId);
+
     /**
      * 条件扣减可借库存并递增书目版本，数据库层二次防止库存为负。
      */

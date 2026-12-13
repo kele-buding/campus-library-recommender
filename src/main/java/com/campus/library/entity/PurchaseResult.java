@@ -12,6 +12,7 @@ public class PurchaseResult {
     private Long bookId;
     private Long version;
     private Integer suggestedQty;
+    private boolean mockMode;
     private OffsetDateTime computedAt;
 
     public Long getBookId() {
@@ -36,6 +37,14 @@ public class PurchaseResult {
 
     public void setSuggestedQty(Integer suggestedQty) {
         this.suggestedQty = suggestedQty;
+    }
+
+    public boolean isMockMode() {
+        return mockMode;
+    }
+
+    public void setMockMode(boolean mockMode) {
+        this.mockMode = mockMode;
     }
 
     public OffsetDateTime getComputedAt() {
