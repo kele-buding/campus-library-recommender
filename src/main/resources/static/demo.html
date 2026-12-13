@@ -35,10 +35,14 @@
 
   <div class="card">
     <h2>手动触发到期提醒</h2>
-    <div class="note">
-      后端尚未提供该操作的 HTTP 接口（DU-08 的提醒函数只落了实体与表结构，没有 Controller），
-      本区暂时不提供触发按钮，等接口上线后再补。
+    <p class="sub">
+      调用 <code>POST /api/reminders/overdue/run</code>，把当前业务日期下已逾期的借阅写入提醒表。
+      接口是幂等的：同一借阅在同一天重复触发不会产生重复记录。
+    </p>
+    <div class="row">
+      <button class="primary" id="run-reminders">立即触发一次</button>
     </div>
+    <div id="reminder-result" class="sub" style="margin:14px 0 0"></div>
   </div>
 </main>
 <div id="toast"></div>
