@@ -12,6 +12,7 @@
     { href: 'catalog.html',   text: '馆藏检索',       roles: ['student', 'librarian'] },
     { href: 'my-loans.html',  text: '我的借阅与预约', roles: ['student'] },
     { href: 'recommend.html', text: '专业推荐',       roles: ['student'] },
+    { href: 'similar.html',   text: '相似推荐',       roles: ['student'] },
     { href: 'book-new.html',  text: '新书登记',       roles: ['librarian'] },
     { href: 'proxy-loans.html', text: '代办借还',      roles: ['librarian'] },
     { href: 'ranking.html',   text: '借阅榜',         roles: ['librarian'] },
@@ -793,6 +794,71 @@
     }, function (e) {
       document.getElementById('list').innerHTML =
         '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+    });
+  };
+
+  /* 相似借阅推荐：学生本人（D-W3-1）
+   * 接口：GET /api/recommendations/similar
+   *   → { snapshot_id, expires_at,
+   *       items: [{ book_id, title, available_count, support_count, max_overlap,
+   *                 evidence: [{ display_code, common_books: [{book_id, title}] }] }] }
+   * 导出：GET /api/recommendations/similar/{snapshotId}/export（同一次快照） */
+  PAGES['similar'] = function () {
+    api('/api/recommendations/similar').then(function (res) {
+      var items = pickList(res);
+      var snap = (res && res.snapshot_id) || '';
+      var snapBox = document.getElementById('snapshot');
+      var expBox = document.getElementById('export-box');
+      var host = document.getElementById('list');
+
+      if (snapBox) {
+        snapBox.innerHTML = snap
+          ? '本次快照 <code>' + esc(snap) + '</code>　有效期至 ' +
+            esc(String((res && res.expires_at) || '').replace('T', ' ').slice(0, 19))
+          : '未生成快照';
+      }
+      if (expBox) {
+        /* 导出按钮固定用本次快照 id，保证下载的 CSV 与页面同一次计算结果 */
+        expBox.innerHTML = snap
+          ? '<a class="btn" id="export-csv" href="/api/recommendations/similar/' +
+            encodeURIComponent(snap) + '/export">导出依据 CSV</a>'
+          : '';
+      }
+
+      if (!items.length) {
+        host.innerHTML = '<div class="empty">还没有找到与您借阅记录相近的同学，暂无相似推荐。</div>';
+        return;
+      }
+
+      host.innerHTML = items.map(function (it) {
+        var evidence = it.evidence || [];
+        var rows = evidence.map(function (e) {
+          var books = (e.common_books || []).map(function (b) { return esc(b.title); })
+            .join('、') || '—';
+          return '<tr><td>' + esc(e.display_code) + '</td><td>' + books + '</td></tr>';
+        }).join('');
+        return '<div class="card">' +
+          '<div class="row" style="align-items:center;justify-content:space-between;margin-bottom:8px">' +
+            '<strong>' + esc(it.title) + '</strong>' +
+            '<span>' +
+              '<span class="badge' + (it.available_count > 0 ? '' : ' zero') + '">可借 ' +
+                esc(it.available_count) + '</span> ' +
+              '<span class="badge">支持 ' + esc(it.support_count) + ' 人</span>' +
+            '</span>' +
+          '</div>' +
+          '<details' + (rows ? '' : ' open') + '>' +
+            '<summary class="sub">展开依据（参照学生代号与共同书目）</summary>' +
+            '<table><thead><tr><th>参照学生代号</th><th>共同借阅书目</th></tr></thead>' +
+            '<tbody>' + (rows || '<tr><td colspan="2" class="text-muted">无依据明细</td></tr>') +
+            '</tbody></table>' +
+          '</details>' +
+          '</div>';
+      }).join('');
+    }, function (e) {
+      var host = document.getElementById('list');
+      if (host) { host.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>'; }
+      var snapBox = document.getElementById('snapshot');
+      if (snapBox) { snapBox.textContent = '快照生成失败'; }
     });
   };
 

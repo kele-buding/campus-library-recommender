@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>相似推荐 · 校园图书借阅系统</title>
+<link rel="stylesheet" href="assets/app.css">
+</head>
+<body data-page="similar" data-roles="student">
+<header class="topbar">
+  <div class="brand">校园图书借阅系统</div>
+  <nav id="nav"></nav>
+  <div id="who"></div>
+</header>
+<main>
+  <h1>相似借阅推荐</h1>
+  <p class="sub">参照与您借过相同书的同学，列出他们借过、当前有可借库存、且您还没借过的书。展开“依据”可以看到是哪位同学、凭哪本共同书目推荐。</p>
+  <div class="card">
+    <div class="row" style="align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+      <div id="snapshot" class="sub" style="margin:0">正在加载…</div>
+      <div id="export-box"></div>
+    </div>
+  </div>
+  <div id="list"><div class="empty">加载中…</div></div>
+</main>
+<div id="toast"></div>
+<script src="assets/app.js"></script>
+</body>
+</html>
