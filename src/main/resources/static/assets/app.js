@@ -43,7 +43,7 @@
     CSRF_INVALID: '页面安全校验失败，请重试',
     ALREADY_BORROWED: '这本书您已借过且尚未归还',
     ALREADY_RESERVED: '您已经预约过这本书了',
-    OUT_OF_STOCK: '这本书已没有可借副本',
+    OUT_OF_STOCK: '当前无可借库存',
     INVENTORY_OVERFLOW: '库存数量超出上限，无法继续操作',
     LOAN_NOT_FOUND: '找不到这条借阅记录',
     LOAN_ALREADY_RETURNED: '这条记录已经归还过了',

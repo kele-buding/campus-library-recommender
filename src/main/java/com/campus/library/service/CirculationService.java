@@ -122,12 +122,12 @@ public class CirculationService {
                     }
 
                     if (lockedBook.getAvailableCount() == null || lockedBook.getAvailableCount() < 1) {
-                        throw new ApiException(HttpStatus.CONFLICT, "OUT_OF_STOCK", "暂无可借图书", reqIdStr);
+                        throw outOfStock(reqIdStr);
                     }
 
                     int updated = bookMapper.decrementAvailableAndBumpVersion(req.bookId());
                     if (updated != 1) {
-                        throw new ApiException(HttpStatus.CONFLICT, "OUT_OF_STOCK", "暂无可借图书", reqIdStr);
+                        throw outOfStock(reqIdStr);
                     }
 
                     LocalDate today = clockService.readClock().today();
@@ -160,6 +160,10 @@ public class CirculationService {
                 "ALREADY_BORROWED",
                 "该图书正在借阅中，不可重复借出"
         );
+    }
+
+    private static ApiException outOfStock(String requestId) {
+        return new ApiException(HttpStatus.CONFLICT, "OUT_OF_STOCK", "当前无可借库存", requestId);
     }
 
     /**
