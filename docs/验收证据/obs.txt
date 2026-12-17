@@ -1,0 +1,10 @@
+2026-12-17  私有桶测试与浏览器验证（已移除地址和配置）
+RUN_OBS_CLOUD_TEST=true RUN_OBS_CLOUD_EXPIRY_TEST=true
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 305.0 s -- in com.campus.library.ObsCloudAcceptanceTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+
+seed demo created=0 existing=16
+Chrome 158.0.8127.37 covers=15 failed=0
+101 signed PDF browser download and PDF header OK
+simulated block of cover 102 only: fallback and 14 other real covers PASS

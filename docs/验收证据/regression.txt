@@ -1,0 +1,66 @@
+2026-12-17  Maven package  /  JDK 21
+JAR SHA-256 和 Surefire 分项统计（省略环境变量、连接信息和日志）
+
+H2  5f551749a2eb0d25ad41f109ac7d588e28cdbce4040d741fd116fd76a53396ff
+Test suite                                         tests  failed   error skipped
+BookAssetAcceptanceTest                                5       0       0       0
+CatalogCoverSigningTest                                1       0       0       0
+ExperimentalClockAcceptanceTest                        5       0       0       0
+ExperimentalClockOffTest                               2       0       0       0
+LibrarianCirculationAcceptanceTest                     2       0       0       0
+ObsCloudAcceptanceTest                                 1       0       0       1
+PurchaseAccessControllerTest                           3       0       0       0
+PurchaseQuotaIntegrationTest                           5       0       0       0
+PurchaseSuggestionServiceTest                          9       0       0       0
+PurchaseWeek2AcceptanceTest                            3       0       0       0
+ReminderAcceptanceTest                                 4       0       0       0
+ReminderServiceTest                                    2       0       0       0
+RoleAWeek1AcceptanceTest                              15       0       0       0
+RoleAWeek2PurchaseRefreshTest                          3       0       0       0
+RoleAWeek3AcceptanceTest                               5       0       0       0
+RoleAWeek4AcceptanceTest                               3       0       0       0
+RoleCWeek1Week2AcceptanceTest                         10       0       0       0
+RoleCWeek3AcceptanceTest                              17       0       0       0
+RoleCWeek4PerformanceTest                              2       0       0       0
+SeedDatasetServiceTest                                 3       0       0       0
+FunctionGraphClientTest                                1       0       0       0
+A-W4-1 round=1 book=115 students=10 OK=1 OUT_OF_STOCK=9 available=0 version=2 active=1 receipts=1 audits=1 replay=OK elapsed_ms=7
+A-W4-1 round=2 book=115 students=10 OK=1 OUT_OF_STOCK=9 available=0 version=2 active=1 receipts=1 audits=1 replay=OK elapsed_ms=3
+A-W4-1 round=3 book=115 students=10 OK=1 OUT_OF_STOCK=9 available=0 version=2 active=1 receipts=1 audits=1 replay=OK elapsed_ms=5
+role C 10-concurrent P95(ms): catalog=3, ranking=5, major=3, similar=3
+role C P95(ms): catalog=0, ranking=0, major=0, similar=0
+[WARNING] Tests run: 101, Failures: 0, Errors: 0, Skipped: 1
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-17T15:35:36+08:00
+
+PG  5f551749a2eb0d25ad41f109ac7d588e28cdbce4040d741fd116fd76a53396ff
+Test suite                                         tests  failed   error skipped
+BookAssetAcceptanceTest                                5       0       0       0
+CatalogCoverSigningTest                                1       0       0       0
+ExperimentalClockAcceptanceTest                        5       0       0       0
+ExperimentalClockOffTest                               2       0       0       0
+LibrarianCirculationAcceptanceTest                     2       0       0       0
+ObsCloudAcceptanceTest                                 1       0       0       1
+PurchaseAccessControllerTest                           3       0       0       0
+PurchaseQuotaIntegrationTest                           5       0       0       0
+PurchaseSuggestionServiceTest                          9       0       0       0
+PurchaseWeek2AcceptanceTest                            3       0       0       0
+ReminderAcceptanceTest                                 4       0       0       0
+ReminderServiceTest                                    2       0       0       0
+RoleAWeek1AcceptanceTest                              15       0       0       0
+RoleAWeek2PurchaseRefreshTest                          3       0       0       0
+RoleAWeek3AcceptanceTest                               5       0       0       0
+RoleAWeek4AcceptanceTest                               3       0       0       0
+RoleCWeek1Week2AcceptanceTest                         10       0       0       0
+RoleCWeek3AcceptanceTest                              17       0       0       0
+RoleCWeek4PerformanceTest                              2       0       0       0
+SeedDatasetServiceTest                                 3       0       0       0
+FunctionGraphClientTest                                1       0       0       0
+A-W4-1 round=1 book=115 students=10 OK=1 OUT_OF_STOCK=9 available=0 version=2 active=1 receipts=1 audits=1 replay=OK elapsed_ms=20
+A-W4-1 round=2 book=115 students=10 OK=1 OUT_OF_STOCK=9 available=0 version=2 active=1 receipts=1 audits=1 replay=OK elapsed_ms=14
+A-W4-1 round=3 book=115 students=10 OK=1 OUT_OF_STOCK=9 available=0 version=2 active=1 receipts=1 audits=1 replay=OK elapsed_ms=23
+role C 10-concurrent P95(ms): catalog=6, ranking=3, major=5, similar=6
+role C P95(ms): catalog=0, ranking=0, major=0, similar=1
+[WARNING] Tests run: 101, Failures: 0, Errors: 0, Skipped: 1
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-17T15:35:40+08:00

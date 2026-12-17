@@ -1,0 +1,7 @@
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.921 s -- in com.campus.library.SeedDatasetServiceTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-17T16:00:30+08:00
+PostgreSQL 16.16 mock_cloud=true obs=false
+INIT-01 books=15 majors=2 book=115 available=1 reservations=3
+deadlocks=0 cleanup=OK PASS

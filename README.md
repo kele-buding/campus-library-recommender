@@ -2,6 +2,16 @@
 
 基于 Java、Spring Boot 3、MyBatis-Plus、Flyway 和 PostgreSQL 的校园图书借阅分析与推荐系统，含 Web 页面与云函数。本地可用 H2 快速启动。
 
+[交付验收记录](docs/交付验收记录.md) · [14 组进阶对照](docs/进阶功能对照核对表.md) · [组员初始化与真实云操作指南](docs/剩余操作指南.md)
+
+**本地快速启动**　解压完整交付包，使用 JDK 21，在解压目录的新终端执行以下命令。使用未设置外部数据库及云凭据的环境。打开[登录页](http://127.0.0.1:8080/login.html)，用 `a1` 和演示密码 `CampusLib#2026` 登录。按 Ctrl+C 停止。数据留存在本目录的 `data/`。
+
+```bash
+java -jar campus-library.jar --seed --server.address=127.0.0.1 --spring.h2.console.enabled=false
+```
+
+源码包需先按第 1 至 3 节构建。默认使用模拟云，真实 OBS 和 FunctionGraph 分别配置。验收环境为 macOS 27.2.1，Chrome 158、Edge 159、Safari 27.2、Firefox 162 各通过 35 项检查。详细版本、测试方法及边界见[验收记录](docs/交付验收记录.md)。
+
 ## 1. 环境要求
 
 - JDK 21（编译和测试均使用此版本。JDK 27 与当前测试依赖 Byte Buddy 存在兼容问题）
@@ -16,7 +26,7 @@
 
 ```bash
 # 复制环境变量模板（真实云密钥写入 .env，严禁提交到 Git）
-cp .env.example .env
+test -f .env || cp .env.example .env
 ```
 
 Compose 会读取根目录的 `.env`，Spring Boot 默认读取进程环境。若修改了数据库参数，需同时导出对应环境变量，或按下方命令显式导入模板。默认连接本地 H2 文件库，两边的数据不会自动迁移。模板的本地演示口令只用于隔离实验环境。切换到 PostgreSQL 可执行以下命令。
@@ -68,7 +78,14 @@ mvn test
 
 ### PostgreSQL 16 初始化验收（B-W1-1 / INIT-01）
 
-每名组员在项目根目录启动 PostgreSQL。首次验收时创建专用数据库 `campus_library_init01`，后续复跑可复用。初始化测试会重置目标库的数据。
+每名组员在项目根目录执行以下命令。脚本使用本机 Docker 创建独立的 PostgreSQL 16 容器，随机分配回环端口并在结束时释放。末行应有 `cleanup=OK PASS`。运行全套回归并打包时去掉 `--init-only`。
+
+```bash
+docker pull postgres:16-alpine
+python3 -B scripts/verify_postgres.py --init-only
+```
+
+也可以按下述步骤在 Compose 中手动运行。首次验收时创建专用数据库 `campus_library_init01`，后续复跑可复用。初始化测试会重置目标库的数据。
 
 ```bash
 docker compose up -d --wait postgres
@@ -101,9 +118,12 @@ mvn '-Dtest=SeedDatasetServiceTest#init01_seedIsIdempotentAndMatchesChapter13' \
 docker pull postgres:16-alpine
 mvn package
 python3 -B scripts/verify_last_copy.py target/campus-library-recommender-0.1.0-SNAPSHOT.jar
+python3 -B scripts/verify_backup_restore.py target/campus-library-recommender-0.1.0-SNAPSHOT.jar
 ```
 
-若使用交付包，可直接执行 `python3 -B scripts/verify_last_copy.py campus-library.jar`。脚本使用 10 个独立学生会话，分两档各抢借 10 轮。每轮 1 笔成功、9 笔库存不足，重放不重复扣减。最后保持在借状态重启应用，重新登录、核对回执和库存并归还。全部检查通过时末行显示 `deadlocks_after=0 PASS`。本机压测只覆盖 HTTP 和数据库。浏览器、真实云及团队交付进度见[第四周核对表](docs/角色A-第4周验收与交付核对.md)。
+使用完整交付包时，可跳过 Maven 构建并将上述两个脚本的 JAR 路径换成 `campus-library.jar`。`verify_backup_restore.py` 在单独的临时容器完成备份、异库恢复、数据摘要与序列比对、回执重放和归还，成功时输出 `cleanup=OK PASS`，不保留样例备份。
+
+`verify_last_copy.py` 使用 10 个独立学生会话，分两档各抢借 10 轮。每轮 1 笔成功、9 笔库存不足，重放不重复扣减。最后保持在借状态重启应用，重新登录、核对回执和库存并归还。全部检查通过时末行显示 `deadlocks_after=0 PASS`。本机压测只覆盖 HTTP 和数据库。浏览器、真实云及团队交付进度见[交付验收记录](docs/交付验收记录.md)。
 
 ## 5. 已实现 REST 接口（第 1—3 周）
 
@@ -163,6 +183,8 @@ python3 -B scripts/verify_last_copy.py target/campus-library-recommender-0.1.0-S
 默认 `HUAWEI_CLOUD_MOCK=true`。启动并装载演示数据后，可以用采购员查看 115 号书的建议量，使用学生账号借出及归还，分别刷新采购页核对 **2 → 3 → 2**。图书馆管理员可在「演示控制台」设置业务日为 `2026-11-20` 并手动触发提醒。重复触发会复用同一借阅的提醒记录。学生页以服务端业务日期计算逾期和将到期状态，恢复真实日期后继续正常高亮。
 
 本地测试运行 `mvn test` 与 `python3 -B -m unittest discover -s cloud/functiongraph -v`。使用部署包可直接运行 `java -jar campus-library.jar --seed`。如需持久化使用 PostgreSQL，先配置 `SPRING_PROFILES_ACTIVE=postgres` 和 PostgreSQL 连接参数。
+
+在全新样例上可以运行 `python3 -B scripts/verify_functiongraph.py --port 8080 --allow-mock` 演练采购和手动提醒。脚本会留下已归还的借阅和提醒记录。真实环境须先按[操作指南](docs/剩余操作指南.md)核对免费额度、回调和独立测试库。
 
 真实部署使用同一份 Python 源码创建采购和提醒两个 FunctionGraph **事件函数**。可将 `cloud/functiongraph/index.py` 压缩到 ZIP 根目录，也可直接使用部署包内的 `functiongraph.zip`，两个入口均为 `index.handler`。后端配置 `HUAWEI_CLOUD_MOCK=false`、`HUAWEI_CLOUD_REGION`、`HUAWEI_FG_PROJECT_ID`、两个函数的 URN 和具有同步调用权限的 `HUAWEI_FG_AK` / `HUAWEI_FG_SK`。临时凭据还需配置 `HUAWEI_FG_SECURITY_TOKEN`。 [同步执行函数](https://support.huaweicloud.com/api-functiongraph/functiongraph_06_0125.html)
 
@@ -226,22 +248,23 @@ RUN_OBS_CLOUD_TEST=true \
 | `catalog.html` | 学生、图书馆管理员 | 馆藏检索、借出/预约（学生）、新书登记入口、封面/附件素材 |
 | `my-loans.html` | 学生 | 我的借阅与预约；按服务端业务日期显示“已逾期”（红）与“即将到期 ≤3 天”（黄） |
 | `recommend.html` | 学生 | 专业推荐（按本专业借阅次数） |
-| `similar.html` | 学生 | 相似借阅推荐：可借数量、支持人数、展开依据、同次快照导出 CSV |
+| `similar.html` | 学生 | 相似借阅推荐，含书号、可借数量、支持人数、最大共同数、展开依据、按快照导出 CSV 和重新查询 |
 | `book-new.html` | 图书馆管理员 | 新书登记，可选上传封面/附件 |
 | `proxy-loans.html` | 图书馆管理员 | 选定学生代办借出、代归还 |
 | `ranking.html` | 图书馆管理员 | 借阅榜 Top 10 |
 | `demo.html` | 图书馆管理员 | 模拟业务日期、恢复真实日期、手动触发到期提醒 |
-| `purchase.html` | 采购员 | 采购建议（正常 / 待同步 / 暂不可用 / 暂无采购建议） |
+| `purchase.html` | 采购员 | 仅列正缺口，保留待同步和暂不可用状态。无正缺口时显示暂无采购建议 |
 | `accounts.html` | 系统管理员 | 账号与专业维护 |
 | `index.html` | 已登录角色 | 按角色自动跳转首页 |
 
-**5 分钟冒烟路径**（`--seed-reset` 启动后）：
+### 5 分钟页面检查
 
-1. `librarian` 登录 → 演示控制台把日期设为 `2026-11-24`；
-2. `a1` 登录 → 我的借阅：一条变黄（3 天内到期）；`a3` 登录：一条变红（已逾期）；
-3. `librarian` 登录 → 演示控制台恢复真实日期 → 学生页颜色恢复；
-4. `a1` → 相似推荐 → 展开依据（A2《软件工程导论》、A3《离散数学》）→ 导出依据 CSV（Excel/WPS 打开中文无乱码）；
-5. `buyer` → 采购建议：查看状态徽标与各行建议量。
+使用全新样例，切换角色前先退出当前账号。
 
-详细演示分镜与旁白见 `docs/接口演示录屏脚本.md`；第三、四周验证记录见
-`docs/角色D-第3周完成说明.md`、`docs/角色D-第4周完成说明.md`。
+1. `librarian` 在演示控制台确认模拟日期为 `2026-11-20`。
+2. 依次打开各学生的「我的借阅与预约」。`a1` 还剩 3 天（黄），`a2` 还剩 4 天（普通），`a3` 逾期 1 天（红），`a4` 当天到期（黄）。
+3. `a1` 打开专业推荐，确认 104 显示「0（不可借）」。打开相似推荐，核对书号 103、105、106，展开 103 查看 A2《软件工程导论》和 A3《离散数学》。下载 CSV 后点击「重新查询」，核对快照编号已变化。
+4. `buyer` 打开采购建议。同步完成后应只列 115，采购量为 2。若用 `a1` 借出并归还，分别刷新采购页，采购量应从 2 变为 3 再回到 2。
+5. 测完后可由管理员恢复真实日期，高亮会按新业务日重算。如需继续核对课程样例，保持模拟日不变。
+
+[交付验收记录](docs/交付验收记录.md)提供当前结果和证据。角色 D 的[第三周记录](docs/角色D-第3周完成说明.md)、[第四周记录](docs/角色D-第4周完成说明.md)保留各阶段环境与结果。

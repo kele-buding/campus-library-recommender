@@ -21,4 +21,4 @@
 - **提问摘要**　按四周计划编号列出待办，再合并开发分支，冲突处依据项目设计文件处理。
 - **采纳内容**　`dfb417e` 恢复流通、统计和时钟接口，保留角色 D 的页面修订，统一采购缓存来源、提醒回调和额度统计。通过 [PR #2](https://github.com/kele-buding/campus-library-recommender/pull/2) 合入 `e14c902`。Flyway V4 将旧版未注明来源的采购缓存标为模拟结果。
 - **人工修改与复核**　成员将最初的进度检查扩展为按任务编号分工和合并，指定以设计文件裁决冲突。现有记录无法确认逐行人工修改或独立评审结论。
-- **测试方法**　执行 `mvn package` 及 `python3 -B -m unittest discover -s cloud/functiongraph -v`。检查模拟与真实结果隔离、旧版本响应、超时、提醒重复触发及额度用尽。当前版本两个数据库各有 99 项通过、1 项真实 OBS 跳过，Python 3 项通过。真实云的定时执行和费用需另取证。
+- **测试方法**　执行 `mvn package` 及 `python3 -B -m unittest discover -s cloud/functiongraph -v`。检查模拟与真实结果隔离、旧版本响应、超时、提醒重复触发及额度用尽。12 月 13 日两个数据库各有 99 项通过、1 项真实 OBS 跳过，Python 3 项通过。真实云的定时执行和费用需另取证。

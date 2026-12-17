@@ -1,0 +1,3 @@
+﻿book_id,title,available_count,support_count,max_overlap,reference_students,evidence
+102,离散数学,2,2,1,A1;A3,A1〔软件工程导论〕; A3〔数据库系统〕
+106,信息检索,2,1,1,A3,A3〔数据库系统〕
