@@ -12,6 +12,7 @@ import com.campus.library.mapper.RecommendationSnapshotMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
+import java.time.InstantSource;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
@@ -21,6 +22,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
@@ -55,6 +57,7 @@ public class SimilarRecommendationService {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final AuthService authService;
+    private final InstantSource timeSource;
 
     private volatile Boolean postgres;
 
@@ -65,7 +68,8 @@ public class SimilarRecommendationService {
             RecommendationSnapshotMapper snapshotMapper,
             JdbcTemplate jdbcTemplate,
             ObjectMapper objectMapper,
-            AuthService authService
+            AuthService authService,
+            Optional<InstantSource> timeSource
     ) {
         this.loanMapper = loanMapper;
         this.bookMapper = bookMapper;
@@ -74,6 +78,7 @@ public class SimilarRecommendationService {
         this.jdbcTemplate = jdbcTemplate;
         this.objectMapper = objectMapper;
         this.authService = authService;
+        this.timeSource = timeSource.orElseGet(InstantSource::system);
     }
 
     /**
@@ -82,9 +87,9 @@ public class SimilarRecommendationService {
     @Transactional
     public Map<String, Object> similarRecommendation(AuthService.AuthContext actor) {
         Long studentId = actor.actorId();
-        OffsetDateTime now = OffsetDateTime.now(SHANGHAI_OFFSET);
+        OffsetDateTime now = timeSource.instant().atOffset(SHANGHAI_OFFSET);
         // 到期即清理；导出仍会独立复核有效期，防止清理前读到过期快照。
-        jdbcTemplate.update("DELETE FROM recommendation_snapshot WHERE expires_at < ?", now);
+        jdbcTemplate.update("DELETE FROM recommendation_snapshot WHERE expires_at <= ?", now);
 
         List<Map<String, Object>> items = computeItems(studentId);
 
@@ -119,8 +124,8 @@ public class SimilarRecommendationService {
             throw new ApiException(
                     HttpStatus.FORBIDDEN, "SNAPSHOT_FORBIDDEN", "无权导出他人的推荐查询，请重新查询");
         }
-        OffsetDateTime now = OffsetDateTime.now(SHANGHAI_OFFSET);
-        if (snapshot.getExpiresAt() == null || snapshot.getExpiresAt().isBefore(now)) {
+        OffsetDateTime now = timeSource.instant().atOffset(SHANGHAI_OFFSET);
+        if (snapshot.getExpiresAt() == null || !now.isBefore(snapshot.getExpiresAt())) {
             authService.recordAudit(studentId, OPERATION_EXPORT, "snapshot:" + snapshotId, "expired");
             throw new ApiException(
                     HttpStatus.GONE, "SNAPSHOT_EXPIRED", "推荐查询已过期，请重新查询");
