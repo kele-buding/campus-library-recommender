@@ -1,0 +1,37 @@
+started=2026-12-17T15:36:10+08:00
+jar_sha256=5f551749a2eb0d25ad41f109ac7d588e28cdbce4040d741fd116fd76a53396ff
+PostgreSQL 16.16 deadlocks_before=0
+books=15 loans=17 sessions=10
+round=01 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=2 replay=OK max_ms=38.43
+round=02 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=4 replay=OK max_ms=11.82
+round=03 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=6 replay=OK max_ms=11.54
+round=04 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=8 replay=OK max_ms=9.56
+round=05 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=10 replay=OK max_ms=10.75
+round=06 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=12 replay=OK max_ms=9.44
+round=07 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=14 replay=OK max_ms=10.49
+round=08 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=16 replay=OK max_ms=9.85
+round=09 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=18 replay=OK max_ms=10.68
+round=10 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=20 replay=OK max_ms=8.86
+/api/circulation/checkout n=100 p95_ms=28.27
+/api/books n=100 p95_ms=11.46
+/api/circulation/loans n=100 p95_ms=5.09
+/api/circulation/reservations n=200 p95_ms=24.23
+/api/circulation/checkin n=10 p95_ms=6.15
+books=1000 loans=9990 sessions=10
+round=11 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=22 replay=OK max_ms=8.95
+round=12 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=24 replay=OK max_ms=8.05
+round=13 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=26 replay=OK max_ms=8.75
+round=14 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=28 replay=OK max_ms=7.86
+round=15 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=30 replay=OK max_ms=7.39
+round=16 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=32 replay=OK max_ms=7.72
+round=17 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=34 replay=OK max_ms=8.24
+round=18 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=36 replay=OK max_ms=8.53
+round=19 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=38 replay=OK max_ms=10.72
+round=20 HTTP200=1 OUT_OF_STOCK=9 active=1 available=0 version=40 replay=OK max_ms=7.35
+restart_through_checkin_s=1.77 login=OK catalog=OK loan=OK replay=OK checkin=OK available=1 active=0 version=41 loans=10000
+/api/circulation/checkout n=100 p95_ms=8.58
+/api/books n=100 p95_ms=4.06
+/api/circulation/loans n=100 p95_ms=29.24
+/api/circulation/reservations n=200 p95_ms=15.94
+/api/circulation/checkin n=10 p95_ms=12.84
+deadlocks_after=0 PASS

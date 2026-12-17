@@ -17,9 +17,13 @@
   <p class="sub">参照与您借过相同书的同学，列出他们借过、当前有可借库存、且您还没借过的书。展开“依据”可以看到是哪位同学、凭哪本共同书目推荐。</p>
   <div class="card">
     <div class="row" style="align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
-      <div id="snapshot" class="sub" style="margin:0">正在加载…</div>
-      <div id="export-box"></div>
+      <div id="snapshot" class="sub" style="margin:0;overflow-wrap:anywhere" role="status">正在加载…</div>
+      <div id="export-box" class="row">
+        <button type="button" id="refresh-similar" disabled>重新查询</button>
+        <button type="button" id="export-csv" class="primary" disabled>导出依据 CSV</button>
+      </div>
     </div>
+    <p id="export-feedback" class="note form-result" role="alert" hidden></p>
   </div>
   <div id="list"><div class="empty">加载中…</div></div>
 </main>

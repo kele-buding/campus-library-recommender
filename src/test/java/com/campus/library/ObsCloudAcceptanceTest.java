@@ -128,11 +128,14 @@ class ObsCloudAcceptanceTest {
             assertBytes(httpsUri(body(catalog).path("items").path(0).path("cover_url").asText()), cover);
 
             if ("true".equals(System.getenv("RUN_OBS_CLOUD_EXPIRY_TEST"))) {
-                Duration untilExpired = Duration.between(Instant.now(), coverAccess.expiresAt().plusSeconds(2));
+                Instant lastExpiry = coverAccess.expiresAt().isAfter(attachmentAccess.expiresAt())
+                        ? coverAccess.expiresAt() : attachmentAccess.expiresAt();
+                Duration untilExpired = Duration.between(Instant.now(), lastExpiry.plusSeconds(2));
                 if (!untilExpired.isNegative()) {
                     Thread.sleep(untilExpired);
                 }
-                assertThat(fetch(coverAccess.uri()).statusCode()).as("expired address HTTP status").isEqualTo(403);
+                assertThat(fetch(coverAccess.uri()).statusCode()).as("expired cover HTTP status").isEqualTo(403);
+                assertThat(fetch(attachmentAccess.uri()).statusCode()).as("expired attachment HTTP status").isEqualTo(403);
                 coverAccess = access(student, bookId, coverId);
                 attachmentAccess = access(student, bookId, attachmentId);
                 assertBytes(coverAccess.uri(), cover);

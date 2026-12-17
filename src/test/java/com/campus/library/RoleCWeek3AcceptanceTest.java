@@ -2,8 +2,10 @@ package com.campus.library;
 
 import static com.campus.library.ApiTestSession.csrf;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -15,6 +17,8 @@ import com.campus.library.service.SeedDatasetService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.InstantSource;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +33,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -44,7 +49,10 @@ import org.springframework.test.web.servlet.MvcResult;
 class RoleCWeek3AcceptanceTest {
 
     private static final String DEFAULT_PWD = "CampusLib#2026";
+    private static final Instant QUERY_TIME = Instant.parse("2026-11-20T02:00:30Z");
 
+    @MockitoBean
+    private InstantSource timeSource;
     @Autowired
     private MockMvc mockMvc;
     @Autowired
@@ -60,6 +68,7 @@ class RoleCWeek3AcceptanceTest {
 
     @BeforeEach
     void resetDataset() {
+        when(timeSource.instant()).thenReturn(QUERY_TIME);
         seedDatasetService.seedDataset(true);
     }
 
@@ -300,14 +309,39 @@ class RoleCWeek3AcceptanceTest {
         MockHttpSession a1 = login("a1");
         String snapshotId = queryRoot(a1).get("snapshot_id").asText();
 
-        jdbcTemplate.update(
-                "UPDATE recommendation_snapshot SET expires_at = ? WHERE snapshot_id = ?",
-                java.time.OffsetDateTime.now().minusMinutes(1),
-                UUID.fromString(snapshotId)
-        );
-
+        when(timeSource.instant()).thenReturn(QUERY_TIME.plusSeconds(11 * 60));
         mockMvc.perform(get("/api/recommendations/similar/{id}/export", snapshotId).session(a1))
                 .andExpect(status().isGone());
+    }
+
+    @Test
+    void exp03_snapshotExpiresAtExactlyTenMinutesAndRequeryRestoresExport() throws Exception {
+        MockHttpSession a1 = login("a1");
+        JsonNode first = queryRoot(a1);
+        String id = first.get("snapshot_id").asText();
+        assertThat(first.get("expires_at").asText()).isEqualTo("2026-11-20T10:10:30+08:00");
+
+        Instant expiry = QUERY_TIME.plusSeconds(10 * 60);
+        when(timeSource.instant()).thenReturn(expiry.minusNanos(1));
+        mockMvc.perform(get("/api/recommendations/similar/{id}/export", id).session(a1))
+                .andExpect(status().isOk());
+
+        when(timeSource.instant()).thenReturn(expiry);
+        mockMvc.perform(get("/api/recommendations/similar/{id}/export", id).session(login("a2")))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.error_code").value("SNAPSHOT_FORBIDDEN"));
+        mockMvc.perform(get("/api/recommendations/similar/{id}/export", id).session(a1))
+                .andExpect(status().isGone())
+                .andExpect(jsonPath("$.error_code").value("SNAPSHOT_EXPIRED"));
+
+        JsonNode refreshed = queryRoot(a1);
+        String newId = refreshed.get("snapshot_id").asText();
+        assertThat(newId).isNotEqualTo(id);
+        assertThat(refreshed.get("expires_at").asText()).isEqualTo("2026-11-20T10:20:30+08:00");
+        mockMvc.perform(get("/api/recommendations/similar/{id}/export", newId).session(a1))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/recommendations/similar/{id}/export", id).session(a1))
+                .andExpect(status().isNotFound());
     }
 
     // =========================================================================

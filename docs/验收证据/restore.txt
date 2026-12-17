@@ -1,0 +1,12 @@
+started=2026-12-17T15:36:04+08:00
+jar_sha256=5f551749a2eb0d25ad41f109ac7d588e28cdbce4040d741fd116fd76a53396ff
+PostgreSQL 16.16 mock_cloud=true obs=false
+seed books=15 loans=17 book=115 active=0 available=1 version=1 reservations=3 checkout_receipts=0 checkin_receipts=0 audit=OK
+before_dump books=15 loans=18 book=115 active=1 available=0 version=2 reservations=3 checkout_receipts=1 checkin_receipts=0 audit=OK
+pg_dump=OK bytes=34168 archive_sha256=7ff02938f80cd8f9c3d3132f5fa87809280c23caaf52cfca6ad77d804ed72958
+pg_restore=OK tables=15 rows_sha256_match=true sequences_match=true dump_restore_s=0.26
+restored books=15 loans=18 book=115 active=1 available=0 version=2 reservations=3 checkout_receipts=1 checkin_receipts=0 audit=OK
+replay books=15 loans=18 book=115 active=1 available=0 version=2 reservations=3 checkout_receipts=1 checkin_receipts=0 audit=OK
+checkin books=15 loans=18 book=115 active=0 available=1 version=3 reservations=3 checkout_receipts=1 checkin_receipts=1 audit=OK
+source_unchanged=true login=OK catalog=OK replay=OK checkin=OK dump_through_checkin_s=2.25
+cleanup=OK PASS

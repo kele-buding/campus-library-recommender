@@ -1,0 +1,5 @@
+﻿book_id,title,available_count,support_count,max_overlap,reference_students,evidence
+103,数据库系统,2,2,1,A2;A3,A2〔软件工程导论〕; A3〔离散数学〕
+104,算法设计,1,1,1,A2,A2〔软件工程导论〕
+105,计算机网络,1,1,1,A2,A2〔软件工程导论〕
+106,信息检索,2,1,1,A3,A3〔离散数学〕

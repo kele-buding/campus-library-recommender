@@ -49,6 +49,9 @@
     LOAN_ALREADY_RETURNED: '这条记录已经归还过了',
     BOOK_NOT_FOUND: '找不到这本书',
     RESERVATION_NOT_FOUND: '找不到这条预约记录',
+    SNAPSHOT_NOT_FOUND: '推荐查询不存在或已失效，请重新查询',
+    SNAPSHOT_FORBIDDEN: '无权导出他人的推荐查询，请重新查询',
+    SNAPSHOT_EXPIRED: '推荐查询已过期，请重新查询',
     MAJOR_NOT_SET: '当前账号未设置专业，请联系管理员',
     MAJOR_REQUIRED: '学生账号必须指定专业',
     EXPERIMENTAL_CLOCK_DISABLED: '当前环境未开启模拟日期功能',
@@ -83,7 +86,7 @@
       init.body = JSON.stringify(options.body);
     }
     if (['GET', 'HEAD', 'OPTIONS'].indexOf(init.method) >= 0) {
-      return sendRequest(path, init);
+      return sendRequest(path, init, options.responseType);
     }
     return api('/api/auth/csrf').then(function (data) {
       init.headers['X-CSRF-Token'] = data.csrf_token;
@@ -91,14 +94,21 @@
     });
   }
 
-  function sendRequest(path, init) {
+  function sendRequest(path, init, responseType) {
     return fetch(path, init).catch(function () {
       /* fetch 本身失败＝根本没连上服务端，此时没有任何响应可解析 */
-      var e = new Error('连不上服务器，请确认后端已启动（127.0.0.1:8080）');
+      var e = new Error('无法连接服务器，请检查网络后重试');
       e.status = 0;
       e.code = 'NETWORK';
       throw e;
     }).then(function (res) {
+      // CSV 按原字节下载，保留 UTF-8 BOM。失败时仍按统一错误响应处理。
+      if (res.ok && responseType === 'csv') {
+        if (!/^text\/csv(?:;|$)/i.test(res.headers.get('Content-Type') || '')) {
+          throw new Error('未收到 CSV 文件，请重新查询');
+        }
+        return res.blob();
+      }
       return res.text().then(function (text) {
         var data = null;
         if (text) { try { data = JSON.parse(text); } catch (e) { data = text; } }
@@ -775,7 +785,7 @@
       }
       var items = pickList(r);
       if (!items.length) {
-        host.innerHTML = '<div class="empty">本专业目前还没有借阅记录，暂无推荐。</div>';
+        host.innerHTML = '<div class="empty">暂无符合条件的专业推荐。</div>';
         return;
       }
       host.innerHTML = '<table><thead><tr>' +
@@ -788,7 +798,7 @@
             '<td>' + esc(b.title) + '</td>' +
             '<td class="num">' + esc(b.borrow_count) + '</td>' +
             '<td class="num"><span class="badge' + (b.available_count > 0 ? '' : ' zero') + '">' +
-              esc(b.available_count) + '</span></td>' +
+              esc(b.available_count) + (b.available_count === 0 ? '（不可借）' : '') + '</span></td>' +
             '</tr>';
         }).join('') + '</tbody></table>';
     }, function (e) {
@@ -803,30 +813,24 @@
    *       items: [{ book_id, title, available_count, support_count, max_overlap,
    *                 evidence: [{ display_code, common_books: [{book_id, title}] }] }] }
    * 导出：GET /api/recommendations/similar/{snapshotId}/export（同一次快照） */
-  PAGES['similar'] = function () {
-    api('/api/recommendations/similar').then(function (res) {
-      var items = pickList(res);
-      var snap = (res && res.snapshot_id) || '';
-      var snapBox = document.getElementById('snapshot');
-      var expBox = document.getElementById('export-box');
-      var host = document.getElementById('list');
+  PAGES.similar = function () {
+    var path = '/api/recommendations/similar';
+    var snapBox = document.getElementById('snapshot');
+    var host = document.getElementById('list');
+    var refreshButton = document.getElementById('refresh-similar');
+    var exportButton = document.getElementById('export-csv');
+    var feedback = document.getElementById('export-feedback');
+    var snap = '';
 
-      if (snapBox) {
-        snapBox.innerHTML = snap
-          ? '本次快照 <code>' + esc(snap) + '</code>　有效期至 ' +
-            esc(String((res && res.expires_at) || '').replace('T', ' ').slice(0, 19))
-          : '未生成快照';
-      }
-      if (expBox) {
-        /* 导出按钮固定用本次快照 id，保证下载的 CSV 与页面同一次计算结果 */
-        expBox.innerHTML = snap
-          ? '<a class="btn" id="export-csv" href="/api/recommendations/similar/' +
-            encodeURIComponent(snap) + '/export">导出依据 CSV</a>'
-          : '';
-      }
+    function render(res) {
+      var items = pickList(res);
+      if (!res || !res.snapshot_id) { throw new Error('未生成快照，请重新查询'); }
+      snap = res.snapshot_id;
+      snapBox.innerHTML = '本次快照 <code>' + esc(snap) + '</code>　有效期至 ' +
+        esc(String(res.expires_at || '').replace('T', ' ').slice(0, 19)) + '（北京时间）';
 
       if (!items.length) {
-        host.innerHTML = '<div class="empty">还没有找到与您借阅记录相近的同学，暂无相似推荐。</div>';
+        host.innerHTML = '<div class="empty">暂无相似推荐。</div>';
         return;
       }
 
@@ -839,11 +843,12 @@
         }).join('');
         return '<div class="card">' +
           '<div class="row" style="align-items:center;justify-content:space-between;margin-bottom:8px">' +
-            '<strong>' + esc(it.title) + '</strong>' +
+            '<span><span class="text-muted">' + esc(it.book_id) + ' · </span><strong>' + esc(it.title) + '</strong></span>' +
             '<span>' +
               '<span class="badge' + (it.available_count > 0 ? '' : ' zero') + '">可借 ' +
                 esc(it.available_count) + '</span> ' +
-              '<span class="badge">支持 ' + esc(it.support_count) + ' 人</span>' +
+              '<span class="badge">支持 ' + esc(it.support_count) + ' 人</span> ' +
+              '<span class="badge">最多共同借阅 ' + esc(it.max_overlap) + ' 本</span>' +
             '</span>' +
           '</div>' +
           '<details' + (rows ? '' : ' open') + '>' +
@@ -854,12 +859,64 @@
           '</details>' +
           '</div>';
       }).join('');
-    }, function (e) {
-      var host = document.getElementById('list');
-      if (host) { host.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>'; }
-      var snapBox = document.getElementById('snapshot');
-      if (snapBox) { snapBox.textContent = '快照生成失败'; }
+    }
+
+    function query() {
+      var saved = lock(refreshButton, '查询中…');
+      exportButton.disabled = true;
+      feedback.hidden = true;
+      snap = '';
+      snapBox.textContent = '正在生成快照…';
+      host.innerHTML = '<div class="empty">加载中…</div>';
+      api(path).then(render).catch(function (e) {
+        snap = '';
+        snapBox.textContent = '快照生成失败';
+        host.innerHTML = '<div class="empty">加载失败：' + esc(e.message) + '</div>';
+      }).finally(function () {
+        unlock(refreshButton, saved);
+        exportButton.disabled = !snap;
+      });
+    }
+
+    refreshButton.addEventListener('click', query);
+    exportButton.addEventListener('click', function () {
+      if (!snap || exportButton.disabled) { return; }
+      var saved = lock(exportButton, '导出中…');
+      refreshButton.disabled = true;
+      feedback.hidden = true;
+      api(path + '/' + encodeURIComponent(snap) + '/export', { responseType: 'csv' }).then(function (blob) {
+        if (!blob.size) { throw new Error('导出文件为空，请重新查询'); }
+        var link = document.createElement('a');
+        var url = URL.createObjectURL(blob);
+        link.href = url;
+        link.download = 'similar-recommendation-' + snap + '.csv';
+        document.body.appendChild(link);
+        try {
+          link.click();
+        } finally {
+          link.remove();
+          // 等浏览器取走文件后再释放地址。
+          setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+        }
+      }).catch(function (e) {
+        if ([401, 403, 404, 410].indexOf(e.status) >= 0) {
+          snap = '';
+          if (e.status === 401 || e.status === 403) {
+            // 其他标签页可能已切换账号，隐藏原账号的数据并刷新身份。
+            host.textContent = '';
+            snapBox.textContent = '当前账号无法访问该快照';
+            if (e.status === 403) { api('/api/auth/me').then(renderNav).catch(function () {}); }
+          }
+        }
+        feedback.textContent = '导出失败：' + (e instanceof TypeError ? '请检查网络后重试' : e.message);
+        feedback.hidden = false;
+      }).finally(function () {
+        unlock(exportButton, saved);
+        exportButton.disabled = !snap;
+        refreshButton.disabled = false;
+      });
     });
+    query();
   };
 
   /* 采购建议：采购员（D-W2-1，三态：待同步 / 暂不可用 / 暂无建议） */
@@ -869,8 +926,18 @@
     var host = document.getElementById('list');
     var nextPoll = null;
 
+    function syncState(item) {
+      if (item.sync_state === 'PENDING' || item.sync_state === 'pending_sync') { return 'pending_sync'; }
+      if (item.sync_state === 'UNAVAILABLE' || item.sync_state === 'unavailable' || item.suggested_qty == null) {
+        return 'unavailable';
+      }
+      return 'ok';
+    }
+
     function render(res) {
-      var items = pickList(res);
+      var items = pickList(res).filter(function (item) {
+        return syncState(item) !== 'ok' || item.suggested_qty > 0;
+      });
       var status = (res && res.status) || 'ok';
       var statusMap = {
         pending_sync: ['待同步', 'warn'],
@@ -890,16 +957,14 @@
         '<th class="num">书籍编号</th><th>书名</th><th class="num">预约人数</th>' +
         '<th class="num">当前可借</th><th>建议采购量</th><th>书目版本</th><th>计算时间（北京时间）</th>' +
         '</tr></thead><tbody>' + items.map(function (b) {
-          var qty = b.suggested_qty;
+          var state = syncState(b);
           var cell;
-          if (b.sync_state === 'PENDING' || b.sync_state === 'pending_sync') {
+          if (state === 'pending_sync') {
             cell = '<span class="badge warn">待同步</span>';
-          } else if (b.sync_state === 'UNAVAILABLE' || b.sync_state === 'unavailable' || qty == null) {
+          } else if (state === 'unavailable') {
             cell = '<span class="badge off">暂不可用</span>';
-          } else if (qty === 0) {
-            cell = '<span class="text-muted">暂无采购建议</span>';
           } else {
-            cell = '<strong>' + esc(qty) + '</strong> 本';
+            cell = '<strong>' + esc(b.suggested_qty) + '</strong> 本';
           }
           return '<tr>' +
             '<td class="num">' + esc(b.book_id) + '</td>' +
@@ -921,7 +986,7 @@
       api('/api/purchase/suggestions').then(function (res) {
         render(res);
         var stillPending = res.status === 'pending_sync' || pickList(res).some(function (item) {
-          return item.sync_state === 'pending_sync';
+          return syncState(item) === 'pending_sync';
         });
         if (stillPending && attemptsLeft > 0) {
           nextPoll = setTimeout(function () { load(attemptsLeft - 1); }, 1000);

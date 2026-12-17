@@ -1,0 +1,146 @@
+{
+  "ua": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+  "steps": [
+    {
+      "name": "local.mock_seed_and_clean_session",
+      "ok": true
+    },
+    {
+      "name": "student.login",
+      "ok": true
+    },
+    {
+      "name": "student.navigation",
+      "ok": true
+    },
+    {
+      "name": "student.catalog",
+      "ok": true
+    },
+    {
+      "name": "student.major_104",
+      "ok": true
+    },
+    {
+      "name": "student.similar_evidence",
+      "ok": true
+    },
+    {
+      "name": "student.fresh_snapshot",
+      "ok": true
+    },
+    {
+      "name": "due.three_days_highlighted",
+      "ok": true
+    },
+    {
+      "name": "student.logout",
+      "ok": true
+    },
+    {
+      "name": "four_days.login",
+      "ok": true
+    },
+    {
+      "name": "four_days.navigation",
+      "ok": true
+    },
+    {
+      "name": "due.four_days_normal",
+      "ok": true
+    },
+    {
+      "name": "student.active_reservation",
+      "ok": true
+    },
+    {
+      "name": "four_days.logout",
+      "ok": true
+    },
+    {
+      "name": "overdue.login",
+      "ok": true
+    },
+    {
+      "name": "overdue.navigation",
+      "ok": true
+    },
+    {
+      "name": "due.one_day_overdue",
+      "ok": true
+    },
+    {
+      "name": "overdue.logout",
+      "ok": true
+    },
+    {
+      "name": "today.login",
+      "ok": true
+    },
+    {
+      "name": "today.navigation",
+      "ok": true
+    },
+    {
+      "name": "due.today_highlighted",
+      "ok": true
+    },
+    {
+      "name": "today.logout",
+      "ok": true
+    },
+    {
+      "name": "librarian.login",
+      "ok": true
+    },
+    {
+      "name": "librarian.navigation",
+      "ok": true
+    },
+    {
+      "name": "librarian.ranking_top_ten",
+      "ok": true
+    },
+    {
+      "name": "librarian.simulated_date",
+      "ok": true
+    },
+    {
+      "name": "librarian.logout",
+      "ok": true
+    },
+    {
+      "name": "buyer.login",
+      "ok": true
+    },
+    {
+      "name": "buyer.navigation",
+      "ok": true
+    },
+    {
+      "name": "buyer.only_positive_115",
+      "ok": true
+    },
+    {
+      "name": "buyer.logout",
+      "ok": true
+    },
+    {
+      "name": "sysadmin.login",
+      "ok": true
+    },
+    {
+      "name": "sysadmin.navigation",
+      "ok": true
+    },
+    {
+      "name": "sysadmin.accounts_and_majors",
+      "ok": true
+    },
+    {
+      "name": "sysadmin.logout",
+      "ok": true
+    }
+  ],
+  "ok": true
+}

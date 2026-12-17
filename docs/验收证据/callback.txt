@@ -1,0 +1,9 @@
+started=2026-12-17T16:07:32+08:00
+local HTTPS callback exercise, no external invocation, no timer deployment, no OBS
+PostgreSQL 16.16 JDK 21 isolated DB, --seed, mock_cloud=false, no cloud credentials
+sim_date=2026-11-20 due_days_by_loan=2:+3,5:+4,9:-1,10:0 initial_marks=0
+missing_token GET=403 POST=403 SERVICE_AUTH_INVALID marks=0
+TIMER handler=200 GET=200 POST=200 accepted_count=3 SQL_rows_by_loan=2:1,5:0,9:1,10:1 TLSv1.2
+MANUAL handler=200 GET=200 POST=200 accepted_count=3 SQL_rows_by_loan=2:1,5:0,9:1,10:1 TLSv1.2
+repeat_same_rows_and_transaction_ids=true all_tls_checks_enabled=true
+local proxy, JAR, disposable database and temporary certificate removed PASS
