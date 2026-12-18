@@ -61,6 +61,12 @@ public class PurchaseSuggestionService implements PurchaseSuggestionRefresher {
         this.transactions = transactions;
     }
 
+    /** 演示恢复提交后在独占锁内调用，旧版本的失败记录与排队标记不再适用。 */
+    public void clearDemoState() {
+        inFlight.clear();
+        failures.clear();
+    }
+
     public SuggestionList listSuggestions() {
         List<CurrentSuggestion> current = results.listCurrentSuggestions(mockMode);
         // 预算已用尽时仍可读取同版本结果，但不再为缺失项排队。实际发起调用前再原子扣减。

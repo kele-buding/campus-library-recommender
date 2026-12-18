@@ -72,7 +72,7 @@ class FunctionGraphClientTest {
             assertThat(jdbc.queryForObject("SELECT used_count FROM cloud_invocation_budget WHERE singleton_id = 1",
                     Integer.class)).isEqualTo(1);
             assertThat(requests).containsExactly(new CapturedRequest("POST",
-                    "/v2/" + PROJECT_ID + "/fgs/functions/" + PURCHASE_URN + "/invocations", "v0",
+                    "/v2/" + PROJECT_ID + "/fgs/functions/" + PURCHASE_URN + "/invocations", "v1",
                     json.valueToTree(Map.of("op", "purchase", "book_id", 115, "version", 4,
                             "reservation_count", 3, "available_count", 1))));
         } finally {

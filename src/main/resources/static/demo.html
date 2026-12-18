@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>演示控制台 · 校园图书借阅系统</title>
-<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/app.css?v=20261218-r3">
 </head>
 <body data-page="demo" data-roles="librarian">
 <header class="topbar">
@@ -14,7 +14,7 @@
 </header>
 <main>
   <h1>演示控制台</h1>
-  <p class="sub">把业务日期往前调，学生端的到期提醒会立刻变色。仅图书馆管理员可操作。</p>
+  <p class="sub">设置业务日期或触发提醒后，刷新学生页面查看变化。</p>
 
   <div class="card">
     <h2>模拟业务日期</h2>
@@ -39,8 +39,34 @@
     <button type="button" class="primary" id="trigger-reminders">触发到期提醒</button>
     <p class="hint" id="reminder-result" role="status"></p>
   </div>
+
+  <section id="demo-reset-panel" class="card demo-reset" hidden>
+    <h2>恢复初始演示数据</h2>
+    <p class="sub">将整个演示库恢复到 2026 年 11 月 20 日，方便重新演示借还、预约和采购。</p>
+    <div class="demo-baseline">
+      <span><b>9</b> 个账号</span><span><b>15</b> 种图书</span>
+      <span><b>17</b> 条借阅</span><span><b>3</b> 条有效预约</span>
+    </div>
+    <div class="row">
+      <button id="reset-demo" type="button" aria-haspopup="dialog">恢复初始演示数据</button>
+      <span class="text-muted">影响所有演示账号，恢复前需确认。</span>
+    </div>
+    <p id="demo-reset-result" class="note form-result" role="status" hidden></p>
+  </section>
+
+  <dialog id="demo-reset-dialog" aria-labelledby="demo-reset-title" aria-describedby="demo-reset-impact">
+    <h2 id="demo-reset-title">恢复整个演示库？</h2>
+    <div id="demo-reset-impact">
+      <p>所有账号的借阅、预约、库存、采购建议和业务日期将恢复到初始状态。</p>
+      <p><strong>新增账号、书目、文件关联、提醒和操作记录将被清除，无法撤销。</strong> OBS 上的文件会保留。</p>
+    </div>
+    <div class="row">
+      <button id="cancel-demo-reset" type="button" autofocus>取消</button>
+      <button id="confirm-demo-reset" type="button">确认恢复</button>
+    </div>
+  </dialog>
 </main>
 <div id="toast"></div>
-<script src="assets/app.js"></script>
+<script src="assets/app.js?v=20261218-r3"></script>
 </body>
 </html>

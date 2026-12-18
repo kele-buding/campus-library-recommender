@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.huaweicloud.sdk.core.auth.BasicCredentials;
 import com.huaweicloud.sdk.core.exception.RequestTimeoutException;
+import com.huaweicloud.sdk.core.exception.ServiceResponseException;
 import com.huaweicloud.sdk.core.http.HttpConfig;
 import com.huaweicloud.sdk.functiongraph.v2.FunctionGraphAsyncClient;
 import com.huaweicloud.sdk.functiongraph.v2.model.InvokeFunctionRequest;
@@ -18,6 +19,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
@@ -26,6 +29,8 @@ import org.springframework.util.StringUtils;
 @Component
 @EnableConfigurationProperties(FunctionGraphProperties.class)
 public class FunctionGraphClient {
+    private static final Logger log = LoggerFactory.getLogger(FunctionGraphClient.class);
+
     private final AppProperties.Cloud cloud;
     private final FunctionGraphProperties properties;
     private final CloudInvocationBudget budget;
@@ -75,13 +80,15 @@ public class FunctionGraphClient {
             throw new IOException("FunctionGraph monthly budget exhausted");
         }
         var request = new InvokeFunctionRequest().withFunctionUrn(urn)
-                .withXCFFRequestVersion("v0").withBody(body);
-        return decode(await(client.invokeFunctionAsync(request), "purchase".equals(operation) ? 2 : 12),
+                .withXCFFRequestVersion("v1").withBody(body);
+        return decode(await(operation, client.invokeFunctionAsync(request), "purchase".equals(operation) ? 2 : 12),
                 responseType);
     }
 
     private <T> T decode(InvokeFunctionResponse response, Class<T> responseType) throws IOException {
         if (!Integer.valueOf(200).equals(response.getStatus()) || !StringUtils.hasText(response.getResult())) {
+            log.warn("FunctionGraph 返回异常状态 status={} requestId={}",
+                    response.getStatus(), response.getRequestId());
             throw new IOException("FunctionGraph function returned an invalid result");
         }
         return json.readerFor(responseType)
@@ -91,7 +98,8 @@ public class FunctionGraphClient {
                 .readValue(response.getResult());
     }
 
-    private static InvokeFunctionResponse await(CompletableFuture<InvokeFunctionResponse> result, int seconds)
+    private static InvokeFunctionResponse await(
+            String operation, CompletableFuture<InvokeFunctionResponse> result, int seconds)
             throws IOException, TimeoutException {
         try {
             return result.get(seconds, TimeUnit.SECONDS);
@@ -103,8 +111,16 @@ public class FunctionGraphClient {
             Thread.currentThread().interrupt();
             throw new IOException("FunctionGraph wait interrupted");
         } catch (ExecutionException ex) {
-            if (ex.getCause() instanceof RequestTimeoutException) {
+            Throwable cause = ex.getCause();
+            if (cause instanceof RequestTimeoutException) {
                 throw new TimeoutException("FunctionGraph timed out");
+            }
+            if (cause instanceof ServiceResponseException sre) {
+                log.warn("FunctionGraph 调用失败 op={} httpStatus={} errorCode={} requestId={}",
+                        operation, sre.getHttpStatusCode(), sre.getErrorCode(), sre.getRequestId());
+            } else {
+                log.warn("FunctionGraph 调用失败 op={} cause={}",
+                        operation, cause != null ? cause.getClass().getSimpleName() : "unknown");
             }
             throw new IOException("FunctionGraph invocation failed");
         }

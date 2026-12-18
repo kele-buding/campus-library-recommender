@@ -59,7 +59,8 @@ public class AuthService {
         VIEW_PURCHASE,
         VIEW_RECOMMENDATION,
         MANAGE_ACCOUNT,
-        MANAGE_CLOCK
+        MANAGE_CLOCK,
+        RESET_DEMO
     }
 
     public record AuthContext(Long actorId, String loginName, String role, Long majorId, String displayCode) {}
@@ -87,6 +88,7 @@ public class AuthService {
         ROLE_WHITELIST.put(Action.VIEW_RECOMMENDATION, Set.of(Account.ROLE_STUDENT));
         ROLE_WHITELIST.put(Action.MANAGE_ACCOUNT, Set.of(Account.ROLE_SYSADMIN));
         ROLE_WHITELIST.put(Action.MANAGE_CLOCK, Set.of(Account.ROLE_LIBRARIAN));
+        ROLE_WHITELIST.put(Action.RESET_DEMO, Set.of(Account.ROLE_LIBRARIAN));
     }
 
     private final AccountMapper accountMapper;
@@ -131,7 +133,7 @@ public class AuthService {
         }
         Object uid = session.getAttribute(SESSION_USER_ID);
         if (uid instanceof Long actorId) {
-            recordAudit(actorId, "logout", "account:" + actorId, "success");
+            recordAudit(accountMapper.selectById(actorId) == null ? null : actorId, "logout", "account:" + actorId, "success");
         }
         session.invalidate();
     }
@@ -150,7 +152,7 @@ public class AuthService {
         Account account = accountMapper.selectById(userId);
         if (account == null || !Boolean.TRUE.equals(account.getIsActive())) {
             session.invalidate();
-            recordAudit(userId, "authorize", "session:" + userId, "account_inactive");
+            recordAudit(account == null ? null : userId, "authorize", "session:" + userId, "account_inactive");
             throw new ApiException(HttpStatus.UNAUTHORIZED, "ACCOUNT_INACTIVE", "会话已失效或账号已停用，请重新登录", requestId);
         }
         return toContext(account);

@@ -11,14 +11,12 @@ MAX_CALLBACK_BYTES = 2 * 1024 * 1024
 def handler(event, context):
     """FunctionGraph entry point for synchronous invocations and the daily timer."""
     if event.get("trigger_type") == "TIMER":
-        result = remind("timer")
-    elif event.get("op") == "purchase":
-        result = purchase(event)
-    elif event.get("op") == "remind" and event.get("source") == "manual":
-        result = remind("manual")
-    else:
-        raise ValueError("Unsupported FunctionGraph event")
-    return {"status": 200, "result": json.dumps(result)}
+        return remind("timer")
+    if event.get("op") == "purchase":
+        return purchase(event)
+    if event.get("op") == "remind" and event.get("source") == "manual":
+        return remind("manual")
+    raise ValueError("Unsupported FunctionGraph event")
 
 
 def purchase(event):

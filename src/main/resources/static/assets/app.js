@@ -61,7 +61,9 @@
 
   function friendlyError(status, data) {
     var code = (data && data.error_code) || '';
-    if (data && data.message) { return data.message; }
+    if (data && data.message) {
+      return String(data.message).replace(/\b(?:book_id|bookId)\b/g, '书目编号');
+    }
     if (CODE_TEXT[code]) { return CODE_TEXT[code]; }
     if (status === 401) { return CODE_TEXT.UNAUTHENTICATED; }
     if (status >= 500) { return '服务器暂时不可用（HTTP ' + status + '），请稍后重试'; }
@@ -227,6 +229,12 @@
   /* ---------------- 各页面逻辑 ---------------- */
   var PAGES = {};
 
+  // 各页都使用同一个馆藏编号，不能用筛选后的行号或榜单名次代替。
+  var BOOK_NUMBER_HEADER = '<th scope="col" class="book-number">书目编号</th>';
+  function bookNumberCell(item) {
+    return '<td class="book-number">' + esc(item.book_id) + '</td>';
+  }
+
   PAGES.home = function (ctx) {
     location.replace(homeFor(ctx.role));
   };
@@ -316,7 +324,7 @@
             'onload="this.classList.add(\'cover-loaded\');">'
           : '') + '</span>';
         return '<tr>' +
-          '<td>' + esc(b.book_id) + '</td>' +
+          bookNumberCell(b) +
           '<td>' + cover + '</td>' +
           '<td>' + esc(b.title) + '</td>' +
           '<td>' + esc(b.category) + '</td>' +
@@ -326,7 +334,7 @@
           '</tr>';
       }).join('');
       host.innerHTML = '<table><thead><tr>' +
-        '<th class="num">book_id</th><th>封面</th><th>书名</th><th>分类</th>' +
+        BOOK_NUMBER_HEADER + '<th>封面</th><th>书名</th><th>分类</th>' +
         '<th class="num">可借</th><th class="num">馆藏</th><th>操作</th>' +
         '</tr></thead><tbody>' + rows + '</tbody></table>';
 
@@ -485,7 +493,7 @@
         method: 'POST',
         body: { bookId: bookId, requestId: requestId }
       }).then(function (r) {
-        toast('借出成功：书目 ' + r.book_id + '，当前可借 ' + r.available_count + ' 本，应还 ' + r.due_on, 'ok');
+        toast('借出成功，书目编号 ' + r.book_id + '，当前可借 ' + r.available_count + ' 本，应还 ' + r.due_on, 'ok');
         return loadReservations().then(load);
       }).catch(function (e) {
         unlock(btn, saved);
@@ -561,11 +569,11 @@
           status('该学生暂无借阅记录。');
           return;
         }
-        records.innerHTML = '<table><thead><tr><th>书目编号</th><th>借出日</th>' +
+        records.innerHTML = '<table><thead><tr>' + BOOK_NUMBER_HEADER + '<th>借出日</th>' +
           '<th>应还日</th><th>当前状态</th><th>操作</th></tr></thead><tbody>' +
           loans.map(function (loan) {
             var returned = loan.returned_on;
-            return '<tr><td>' + esc(loan.book_id) + '</td><td>' + esc(loan.borrowed_on) + '</td><td>' +
+            return '<tr>' + bookNumberCell(loan) + '<td>' + esc(loan.borrowed_on) + '</td><td>' +
               esc(loan.due_on) + '</td><td>' + (returned ? '已归还（' + esc(returned) + '）' : '在借') +
               '</td><td>' + (returned ? '—' : '<button type="button" class="sm" data-loan-id="' +
               esc(loan.loan_id) + '">代办归还</button>') + '</td></tr>';
@@ -633,7 +641,7 @@
     }
 
     function nameOf(bookId) {
-      return titles[bookId] ? esc(titles[bookId]) : '书目 #' + esc(bookId);
+      return titles[bookId] ? esc(titles[bookId]) : '书目编号 ' + esc(bookId);
     }
 
     function load() {
@@ -755,14 +763,14 @@
         return;
       }
       host.innerHTML = '<table><thead><tr>' +
-        '<th class="num">名次</th><th class="num">book_id</th><th>书名</th>' +
+        '<th class="num">名次</th>' + BOOK_NUMBER_HEADER + '<th>书名</th>' +
         '<th class="num">借阅次数</th><th class="num">当前可借</th>' +
         '</tr></thead><tbody>' + items.map(function (b) {
           var rank = (b.rank === undefined || b.rank === null) ? '' : b.rank;
           var rc = (rank !== '' && rank <= 3) ? ' class="row-top"' : '';
           return '<tr' + rc + '>' +
             '<td class="num">' + esc(rank) + '</td>' +
-            '<td class="num">' + esc(b.book_id) + '</td>' +
+            bookNumberCell(b) +
             '<td>' + esc(b.title) + '</td>' +
             '<td class="num">' + esc(b.borrow_count) + '</td>' +
             '<td class="num"><span class="badge' + (b.available_count > 0 ? '' : ' zero') + '">' +
@@ -789,12 +797,12 @@
         return;
       }
       host.innerHTML = '<table><thead><tr>' +
-        '<th class="num">#</th><th class="num">book_id</th><th>书名</th>' +
+        '<th class="num">顺序</th>' + BOOK_NUMBER_HEADER + '<th>书名</th>' +
         '<th class="num">本专业借阅次数</th><th class="num">当前可借</th>' +
         '</tr></thead><tbody>' + items.map(function (b, i) {
           return '<tr>' +
             '<td class="num">' + (i + 1) + '</td>' +
-            '<td class="num">' + esc(b.book_id) + '</td>' +
+            bookNumberCell(b) +
             '<td>' + esc(b.title) + '</td>' +
             '<td class="num">' + esc(b.borrow_count) + '</td>' +
             '<td class="num"><span class="badge' + (b.available_count > 0 ? '' : ' zero') + '">' +
@@ -843,7 +851,7 @@
         }).join('');
         return '<div class="card">' +
           '<div class="row" style="align-items:center;justify-content:space-between;margin-bottom:8px">' +
-            '<span><span class="text-muted">' + esc(it.book_id) + ' · </span><strong>' + esc(it.title) + '</strong></span>' +
+            '<span><span class="text-muted">书目编号 ' + esc(it.book_id) + ' · </span><strong>' + esc(it.title) + '</strong></span>' +
             '<span>' +
               '<span class="badge' + (it.available_count > 0 ? '' : ' zero') + '">可借 ' +
                 esc(it.available_count) + '</span> ' +
@@ -878,16 +886,31 @@
       });
     }
 
+    // 仅翻译网页下载的列名，保留接口约定、UTF-8 BOM 和原始 CSV 数据行。
+    async function readerCsv(blob) {
+      var labels = {
+        book_id: '书目编号', title: '书名', available_count: '可借册数',
+        support_count: '支持人数', max_overlap: '最多共同借阅册数',
+        reference_students: '参照学生代号', evidence: '推荐依据'
+      };
+      var prefix = new Uint8Array(await blob.slice(0, 1024).arrayBuffer());
+      var end = prefix.indexOf(10);
+      if (end < 0) { throw new Error('无法读取导出表头，请重新查询'); }
+      var columns = new TextDecoder().decode(prefix.subarray(0, end)).trim().split(',');
+      var header = columns.map(function (key) { return labels[key] || key; }).join(',');
+      return new Blob(['\uFEFF', header, '\r\n', blob.slice(end + 1)], { type: blob.type });
+    }
+
     refreshButton.addEventListener('click', query);
     exportButton.addEventListener('click', function () {
       if (!snap || exportButton.disabled) { return; }
       var saved = lock(exportButton, '导出中…');
       refreshButton.disabled = true;
       feedback.hidden = true;
-      api(path + '/' + encodeURIComponent(snap) + '/export', { responseType: 'csv' }).then(function (blob) {
+      api(path + '/' + encodeURIComponent(snap) + '/export', { responseType: 'csv' }).then(async function (blob) {
         if (!blob.size) { throw new Error('导出文件为空，请重新查询'); }
         var link = document.createElement('a');
-        var url = URL.createObjectURL(blob);
+        var url = URL.createObjectURL(await readerCsv(blob));
         link.href = url;
         link.download = 'similar-recommendation-' + snap + '.csv';
         document.body.appendChild(link);
@@ -954,7 +977,7 @@
         return;
       }
       host.innerHTML = '<table><thead><tr>' +
-        '<th class="num">书籍编号</th><th>书名</th><th class="num">预约人数</th>' +
+        BOOK_NUMBER_HEADER + '<th>书名</th><th class="num">预约人数</th>' +
         '<th class="num">当前可借</th><th>建议采购量</th><th>书目版本</th><th>计算时间（北京时间）</th>' +
         '</tr></thead><tbody>' + items.map(function (b) {
           var state = syncState(b);
@@ -967,7 +990,7 @@
             cell = '<strong>' + esc(b.suggested_qty) + '</strong> 本';
           }
           return '<tr>' +
-            '<td class="num">' + esc(b.book_id) + '</td>' +
+            bookNumberCell(b) +
             '<td>' + esc(b.title) + '</td>' +
             '<td class="num">' + esc(b.reservation_count === undefined ? b.reservations : b.reservation_count) + '</td>' +
             '<td class="num">' + esc(b.available_count) + '</td>' +
@@ -1016,7 +1039,7 @@
       var today = snap && snap.today ? snap.today : null;
       var ver = (snap && snap.clock_version !== undefined) ? snap.clock_version : null;
       host.innerHTML = '当前业务日期：<strong>' + esc(today || '（真实日期）') + '</strong>' +
-        (ver === null ? '' : '　<span class="badge">clock_version ' + esc(ver) + '</span>');
+        (ver === null ? '' : '　<span class="badge">日期版本 ' + esc(ver) + '</span>');
       var inp = document.getElementById('sim-date');
       if (inp && today) { inp.value = today; }
     }
@@ -1075,6 +1098,46 @@
       });
     });
 
+    var panel = document.getElementById('demo-reset-panel');
+    if (panel) {
+      var path = '/api/admin/demo/reset';
+      var dialog = document.getElementById('demo-reset-dialog');
+      var restore = document.getElementById('reset-demo');
+      var resultBox = document.getElementById('demo-reset-result');
+      api(path).then(function (status) {
+        panel.hidden = !status.enabled;
+      }).catch(function (e) {
+        toast('无法读取演示恢复权限：' + e.message, 'err');
+      });
+      restore.addEventListener('click', function () { dialog.showModal(); });
+      document.getElementById('cancel-demo-reset').addEventListener('click', function () {
+        dialog.close();
+      });
+      document.getElementById('confirm-demo-reset').addEventListener('click', async function () {
+        if (!dialog.open || restore.disabled) { return; }
+        dialog.close();
+        var saved = lock(restore, '正在恢复…');
+        var controls = [setBtn, resetBtn, reminderButton].filter(function (b) { return !b.disabled; });
+        controls.forEach(function (b) { b.disabled = true; });
+        resultBox.hidden = true;
+        resultBox.classList.remove('success');
+        try {
+          var result = await api(path, { method: 'POST', body: { confirm: true } });
+          reminderResult.textContent = '';
+          show({ today: result.checks.sim_date, clock_version: 1 });
+          resultBox.classList.add('success');
+          resultBox.textContent = '已恢复初始数据。《人工智能概论》可借 ' +
+            result.checks.book_115_available + ' 册，已有 ' + result.checks.book_115_active_reservations +
+            ' 人预约。请刷新其他演示窗口。';
+        } catch (e) {
+          resultBox.textContent = '未能确认恢复结果。' + e.message;
+        } finally {
+          resultBox.hidden = false;
+          controls.forEach(function (b) { b.disabled = false; });
+          unlock(restore, saved);
+        }
+      });
+    }
     load();
   };
 
@@ -1132,7 +1195,7 @@
           book = await api('/api/books', { method: 'POST', body: draft });
         }
         btn.textContent = '上传中…';
-        var summary = '已登记书目 ' + book.book_id + '，可借 ' + book.available_count + ' 本，版本 ' + book.version + '。';
+        var summary = '登记成功，书目编号 ' + book.book_id + '，可借 ' + book.available_count + ' 本，版本 ' + book.version + '。';
         resultLink.href = 'catalog.html?keyword=' + encodeURIComponent(book.title);
         var failures = [];
         var uploaded = [];
@@ -1194,7 +1257,7 @@
           return;
         }
         host.innerHTML = '<table><thead><tr>' +
-          '<th class="num">user_id</th><th>登录名</th><th>角色</th><th>专业</th><th>编号</th><th>状态</th><th>操作</th>' +
+          '<th class="num">账号编号</th><th>登录名</th><th>角色</th><th>专业</th><th>学生代号</th><th>状态</th><th>操作</th>' +
           '</tr></thead><tbody>' +
           rows.map(function (a) {
             return '<tr>' +

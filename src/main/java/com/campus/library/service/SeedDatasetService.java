@@ -270,12 +270,54 @@ public class SeedDatasetService {
 
     @Transactional
     public SeedResult seedDataset(boolean reset, String overridePassword) {
+        return writeDataset(reset, overridePassword, null);
+    }
+
+    public boolean isLocalDemoDataset() {
+        if (!"h2".equals(detectDatabaseProductName())) {
+            return false;
+        }
+        DatasetSeedState state = datasetSeedStateMapper.selectById((short) 1);
+        return state != null && DATASET_VERSION.equals(state.getDatasetVersion());
+    }
+
+    /** 调用方已独占演示库。删除和重建在同一事务中完成，失败时全部回滚。 */
+    @Transactional
+    public SeedResult restoreDemoDataset(long actorId) {
+        if (!isLocalDemoDataset()) {
+            throw new IllegalStateException("仅允许恢复已初始化的本地演示库");
+        }
+        SeedResult result = writeDataset(true, null, actorId);
+        if (!Boolean.TRUE.equals(result.checks().get("inventory_consistent"))
+                || result.counts().get("accounts") != ACCOUNTS_SPEC.size()
+                || result.counts().get("books") != BOOKS_SPEC.size()
+                || result.counts().get("loans") != LOANS_SPEC.size()
+                || result.counts().get("reservations") != RESERVATIONS_SPEC.size()) {
+            throw new IllegalStateException("演示数据校验未通过");
+        }
+        return result;
+    }
+
+    private SeedResult writeDataset(boolean reset, String overridePassword, Long demoActor) {
         validateSpecIntegrity();
         String rawPassword = (overridePassword != null && !overridePassword.isBlank())
                 ? overridePassword
                 : appProperties.getSeed().getDefaultPassword();
         String encodedPassword = passwordEncoder.encode(rawPassword);
 
+        // 保留仍在使用且名称和角色未变的标准账号，让各演示窗口可以继续操作。
+        Map<String, Account> existingAccounts = new HashMap<>();
+        Map<String, Long> existingMajors = new HashMap<>();
+        if (demoActor != null) {
+            for (Account account : accountMapper.selectList(null)) {
+                if (Boolean.TRUE.equals(account.getIsActive())) {
+                    existingAccounts.put(account.getLoginName(), account);
+                }
+            }
+            for (Major major : majorMapper.selectList(null)) {
+                existingMajors.put(major.getCode(), major.getMajorId());
+            }
+        }
         DatasetSeedState existingState = datasetSeedStateMapper.selectById((short) 1);
         if (!reset) {
             if (existingState != null && DATASET_VERSION.equals(existingState.getDatasetVersion())) {
@@ -302,7 +344,14 @@ public class SeedDatasetService {
             Major major = new Major();
             major.setCode(spec.code());
             major.setName(spec.name());
-            majorMapper.insert(major);
+            Long majorId = existingMajors.get(spec.code());
+            if (majorId == null) {
+                majorMapper.insert(major);
+            } else {
+                major.setMajorId(majorId);
+                jdbcTemplate.update("INSERT INTO major (major_id, code, name) VALUES (?, ?, ?)",
+                        majorId, spec.code(), spec.name());
+            }
             majorsByCode.put(spec.code(), major);
         }
 
@@ -316,7 +365,17 @@ public class SeedDatasetService {
             account.setMajorId(spec.majorCode() != null ? majorsByCode.get(spec.majorCode()).getMajorId() : null);
             account.setDisplayCode(spec.displayCode());
             account.setIsActive(Boolean.TRUE);
-            accountMapper.insert(account);
+            Account previous = existingAccounts.get(spec.loginName());
+            if (previous == null || !spec.role().equals(previous.getRole())) {
+                accountMapper.insert(account);
+            } else {
+                account.setUserId(previous.getUserId());
+                jdbcTemplate.update("""
+                        INSERT INTO account (user_id, login_name, password_hash, role, major_id, display_code, is_active)
+                        VALUES (?, ?, ?, ?, ?, ?, TRUE)
+                        """, previous.getUserId(), spec.loginName(), encodedPassword, spec.role(),
+                        account.getMajorId(), spec.displayCode());
+            }
             if (spec.displayCode() != null) {
                 accountsByCode.put(spec.displayCode(), account);
             }
@@ -386,8 +445,8 @@ public class SeedDatasetService {
 
         // 8. 审计日志与样例版本登记
         AuditLog log = new AuditLog();
-        log.setActorId(null);
-        log.setAction("seed_dataset");
+        log.setActorId(demoActor);
+        log.setAction(demoActor == null ? "seed_dataset" : "reset_demo");
         log.setResource("dataset:" + DATASET_VERSION);
         log.setOutcome("success");
         log.setCreatedAt(OffsetDateTime.now(SHANGHAI_OFFSET));
@@ -400,7 +459,11 @@ public class SeedDatasetService {
         datasetSeedStateMapper.insert(state);
 
         // 9. 同步自增序列，避免后续新增书目/借阅与显式 ID（101~115, 1~17）冲突
-        resetIdentitySequences();
+        // 网页恢复仅针对已初始化的库。序列只前进，不复用临时记录的编号。
+        // H2 的 ALTER TABLE 会提前提交事务，不能在网页恢复时执行。
+        if (demoActor == null) {
+            resetIdentitySequences();
+        }
 
         return new SeedResult("seeded", DATASET_VERSION, collectCounts(), verifyConsistency());
     }

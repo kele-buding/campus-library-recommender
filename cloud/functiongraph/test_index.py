@@ -45,5 +45,5 @@ class FunctionGraphTest(unittest.TestCase):
 
     def invoke(self, event):
         response = index.handler(event, None)
-        self.assertEqual(response["status"], 200)
-        return json.loads(response["result"])
+        self.assertIsInstance(response, dict)
+        return json.loads(json.dumps(response))
