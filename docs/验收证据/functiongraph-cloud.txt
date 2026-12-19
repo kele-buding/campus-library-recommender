@@ -1,0 +1,65 @@
+2026-12-18 ~ 2026-12-19  真实华为云 FunctionGraph 验收与定时触发记录（已脱敏，移除地址、URN 与凭据）
+Git commit: e2ae2f9（修复 FunctionGraph InvokeFunction v1 协议与 handler 返回结构）
+云端部署环境: 华为云 cn-north-4 Ubuntu 24.04.4 LTS / OpenJDK 21.0.13 / PostgreSQL 16.16 / Nginx 1.24 + Let's Encrypt HTTPS 证书
+应用配置: HUAWEI_CLOUD_MOCK=false, HUAWEI_OBS_ENABLED=true, sim_date=2026-11-20
+
+[1] 单元测试与本地回归（JDK 21 / Maven / Python 3.9）
+- Python 云函数单测 (cloud/functiongraph/test_index.py): Ran 3 tests, OK
+- Java 自动化测试 (mvn clean package): Tests run: 105, Failures: 0, Errors: 0, Skipped: 1 (ObsCloudAcceptanceTest，另行真桶通过)
+  含 FunctionGraphClientTest (v1 协议与预算扣减) 1/1、DemoResetAcceptanceTest 4/4
+
+[2] 回调鉴权探测（2026-12-18 18:00:03 +08:00）
+- 外部 HTTPS 未携带 X-Reminder-Token 请求 GET /api/internal/reminders/candidates -> HTTP 403 SERVICE_AUTH_INVALID
+
+[3] 真实 FunctionGraph 采购计算与两次手动提醒（2026-12-18 18:21:16 +08:00，干净样例，预算上限 20）
+开始真实 FunctionGraph，核对环境与应用预算
+模拟日期 2026-11-20，应用预算已用 0 次，剩余 20 次
+核对 115 号书版本 1 的采购建议
+version=1 available=1 reservations=3 suggested_qty=2
+核对 115 号书版本 2 的采购建议
+version=2 available=0 reservations=3 suggested_qty=3
+本轮 115 号书已归还，库存恢复为 1
+核对 115 号书版本 3 的采购建议
+version=3 available=1 reservations=3 suggested_qty=2
+手动提醒第 1 次
+accepted_count=3
+手动提醒第 2 次
+accepted_count=3
+真实 FunctionGraph通过，应用预算增量 19 次，剩余 1 次
+
+PostgreSQL 16 实测核对（2026-12-18 18:21，手动触发后）：
+ book_id | available_count | version | suggested_qty | mock_mode
+---------+-----------------+---------+---------------+-----------
+     115 |               1 |       3 |             2 | f
+(1 row)
+
+ loan_id | marked_on  | clock_version | count
+---------+------------+---------------+-------
+       2 | 2026-11-20 |             1 |     1
+       9 | 2026-11-20 |             1 |     1
+      10 | 2026-11-20 |             1 |     1
+(3 rows)
+
+ usage_month | used_count
+-------------+------------
+ 2026-12-01  |         19
+(1 row)
+
+[4] 北京时间 00:10 真实定时触发器（TIMER）验收（2026-12-19 00:10:00 +08:00）
+- 触发器表达式: CRON_TZ=Asia/Shanghai 0 10 0 * * *
+- 反向代理实测回调摘要（源地址已脱敏）：
+  [18/Dec/2026:18:21:16 +0800] "GET /api/internal/reminders/candidates?source=manual HTTP/1.1" 200
+  [18/Dec/2026:18:21:16 +0800] "POST /api/internal/reminders/marks HTTP/1.1" 200
+  [18/Dec/2026:18:21:16 +0800] "GET /api/internal/reminders/candidates?source=manual HTTP/1.1" 200
+  [18/Dec/2026:18:21:16 +0800] "POST /api/internal/reminders/marks HTTP/1.1" 200
+  [19/Dec/2026:00:10:00 +0800] "GET /api/internal/reminders/candidates?source=timer HTTP/1.1" 200
+  [19/Dec/2026:00:10:00 +0800] "POST /api/internal/reminders/marks HTTP/1.1" 200
+
+PostgreSQL 16 定时触发后核对（2026-12-19）：
+- reminder 表保持 loan_id 2、9、10 各 1 行（无重复记录），loan_id 5（应还差值 +4 天）仍为 0 行；
+  说明：loan_id 2 在 12-18 晚间页面演示中已办理归还（returned_on=2026-11-20），保留 clock_version=1；
+  在借记录 loan_id 9、10 在 clock_version=2 下原位更新，未新增第二条记录。
+- purchase_result 表 115 号书保持 mock_mode=f，最新建议量 2 册（available_count=1, reservations=3）。
+- 应用月度计数 usage_month=2026-12-01, used_count=37（含后续页面演示，处于免费额度内）。
+
+待补项：云账号负责人确认已停用定时触发器，并在华为云费用中心出账后留存 0 元账单脱敏截图。
