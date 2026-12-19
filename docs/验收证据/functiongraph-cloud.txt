@@ -62,4 +62,9 @@ PostgreSQL 16 定时触发后核对（2026-12-19）：
 - purchase_result 表 115 号书保持 mock_mode=f，最新建议量 2 册（available_count=1, reservations=3）。
 - 应用月度计数 usage_month=2026-12-01, used_count=37（含后续页面演示，处于免费额度内）。
 
-待补项：云账号负责人确认已停用定时触发器，并在华为云费用中心出账后留存 0 元账单脱敏截图。
+[5] 定时触发器停用确认（2026-12-19 21:55 +08:00，华为云 FunctionGraph 官方接口）
+- ListFunctionTriggers (HTTP 200): 检出 1 个 TIMER 触发器，schedule=CRON_TZ=Asia/Shanghai 0 10 0 * * *，原状态 ACTIVE
+- UpdateTrigger (HTTP 200): 已更新为 trigger_status=DISABLED
+- ListFunctionTriggers 复查 (HTTP 200): 确认 type=TIMER, status=DISABLED, schedule=CRON_TZ=Asia/Shanghai 0 10 0 * * *
+
+待补项：云账号负责人在华为云费用中心出账后留存 FunctionGraph 与 OBS 合计 0 元账单脱敏截图。
